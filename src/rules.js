@@ -5,7 +5,7 @@ export function random(seed) { // 같은 씨앗이면 같은 판
   return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-export const LIVES = 3, NIGHTS = 7, SPOT = 1.8, STRIKE = 1.35, FUSE = 2.4;
+export const LIVES = 3, NIGHTS = 7, SPOT = 1.8, STRIKE = 1.35, FUSE = 3.2;
 export const LONG = [0, 36, 42, 46, 50, 54, 58, 62]; // 밤마다 배가 들어오는 시간(초)
 /** 배의 종류. v 빠르기, turn 도는 빠르기, r 크기, pay 점수 */
 export const SHIPS = {
@@ -21,6 +21,12 @@ const count = (s, gift) => s.gifts.filter((g) => g === gift).length;
 
 export const reach = (s) => SPOT * (1 + .16 * count(s, "wide")) * (s.weather === "fog" ? .86 : 1); // 불빛의 반지름
 export const chainTime = (s) => count(s, "bell") ? 5 : 3;
+/** 배가 실제로 움직이는 속도. 순풍과 바람까지 더한다. 화면의 예고도 이 값을 쓴다 */
+export const pace = (s, b) => { const v = b.v * (b.lit && count(s, "swift") ? 1.35 : 1); return [Math.cos(b.a) * v + s.wind[0], Math.sin(b.a) * v + s.wind[1]]; };
+/** 화면이 돌아가면 바다도 함께 뒤집는다. x와 y를 맞바꾸는 거울상이라 배들의 형편은 그대로다 */
+export function flip(s) {
+  s.tall = !s.tall; [s.HX, s.HY] = [s.HY, s.HX]; s.wind = [s.wind[1], s.wind[0]]; for (const p of [...s.ports, ...s.rocks, ...s.ships, ...s.bolts, s.light]) [p.x, p.y] = [p.y, p.x]; for (const b of s.ships) b.a = Math.PI / 2 - b.a;
+}
 
 export function create(seed, tall = false) {
   const rnd = random(seed), HX = tall ? 7.6 : 12.6, HY = tall ? 12 : 7.6;
@@ -44,8 +50,9 @@ function night(s, n) {
   const a = s.rnd() * 6.283, w = s.weather === "wind" ? .2 : s.weather === "storm" ? .14 : 0; s.wind = [Math.cos(a) * w, Math.sin(a) * w];
 }
 function dawn(s) {
-  s.phase = "dawn"; s.score += 20 * s.night;
-  const list = GIFTS.filter((g) => count(s, g) < (g === "wide" || g === "strong" ? 2 : 1)), take = () => list.splice(Math.floor(s.rnd() * list.length), 1)[0];
+  s.phase = "dawn"; s.score += 20 * s.night; s.healed = s.lives < LIVES; if (s.healed) s.lives++; // 새벽마다 기회 하나가 돌아온다
+  // 쌓이는 손질이 둘이고 셋까지 쌓이므로, 여섯 번 골라도 늘 두 가지가 남는다
+  const list = GIFTS.filter((g) => count(s, g) < (g === "wide" || g === "strong" ? 3 : 1)), take = () => list.splice(Math.floor(s.rnd() * list.length), 1)[0];
   s.offer = [take(), take()]; if (s.lives < LIVES) s.offer[s.rnd() < .5 ? 0 : 1] = "repair"; // 기회를 잃었으면 고칠 수도 있다
 }
 /** 새벽에 등대를 손본 뒤 다음 밤으로 간다 */
@@ -70,7 +77,7 @@ function spawn(s) {
     const tx = (rnd() * 2 - 1) * HX * .35, ty = (rnd() * 2 - 1) * HY * .35, wide = Math.max(.35, 2.2 - wave(s) * .4); // 처음에는 곧장 바위로 들어가는 길을 피해 준다
     if (tries < 20 && s.rocks.some((r) => { const q = Math.max(0, Math.min(1, ((r.x - x) * (tx - x) + (r.y - y) * (ty - y)) / (dist(x, y, tx, ty) ** 2))); return !r.isle && dist(x + (tx - x) * q, y + (ty - y) * q, r.x, r.y) < r.r + Math.min(.8, wide); })) continue;
     const color = s.saved + s.ships.length < 2 ? 0 : rnd() < .5 ? 0 : 1; // 처음 두 척은 같은 색
-    s.ships.push({ id: s.id++, type, x, y, a: Math.atan2(ty - y, tx - x), v: (.78 + wave(s) * .04 + rnd() * .14) * SHIPS[type].v * (tall ? 1 : .94), color, lit: false, age: 0 });
+    s.ships.push({ id: s.id++, type, x, y, a: Math.atan2(ty - y, tx - x), v: (.78 + wave(s) * .03 + rnd() * .14) * SHIPS[type].v * (tall ? 1 : .94), color, lit: false, age: 0 });
     return;
   }
 }
@@ -78,17 +85,17 @@ function spawn(s) {
 /** dt초를 진행한다. 일어난 일을 돌려준다 */
 export function tick(s, dt) {
   const log = [];
-  if (s.over || s.phase !== "night") return log;
+  if (s.over || s.phase !== "night" || dt <= 0) return log; // 멈춘 동안에는 밀어내기도 부딪히기도 없다
   s.t += dt; s.clock += dt; const more = s.lesson || s.clock < LONG[s.night];
-  if (more && !s.lesson && (s.next -= dt) <= 0) { spawn(s); s.next = Math.max(2.3, 8.2 - wave(s) * .62) * (.8 + s.rnd() * .4); }
-  const R = reach(s), strong = 1 + .3 * count(s, "strong"), quick = count(s, "swift") ? 1.35 : 1;
+  if (more && !s.lesson && (s.next -= dt) <= 0) { spawn(s); s.next = Math.max(2.3, 8.2 - wave(s) * .5) * (.8 + s.rnd() * .4); }
+  const R = reach(s), strong = 1 + .3 * count(s, "strong");
   for (const b of s.ships) {
     b.age += dt; const far = dist(b.x, b.y, s.light.x, s.light.y); b.lit = far < R;
     if (b.lit && far > .12) {
       let d = Math.atan2(s.light.y - b.y, s.light.x - b.x) - b.a; d = Math.atan2(Math.sin(d), Math.cos(d));
       b.a += Math.sign(d) * Math.min(Math.abs(d), SHIPS[b.type].turn * strong * dt);
     }
-    const v = b.v * (b.lit ? quick : 1); b.x += (Math.cos(b.a) * v + s.wind[0]) * dt; b.y += (Math.sin(b.a) * v + s.wind[1]) * dt;
+    const [vx, vy] = pace(s, b); b.x += vx * dt; b.y += vy * dt;
   }
   thunder(s, dt, log, more);
   const gone = new Set(), lose = (n = 1) => { if (!s.lesson) s.lives -= n; s.chain = 0; };
@@ -142,9 +149,9 @@ export function tick(s, dt) {
 function thunder(s, dt, log, more) { // 떨어질 자리를 먼저 알려 주고 잠시 뒤에 친다
   for (const z of s.bolts) if ((z.t -= dt) <= 0) log.push({ t: "bolt", x: z.x, y: z.y });
   if (s.weather !== "bolt" && s.weather !== "storm" || !more) return;
-  if ((s.zap -= dt) > 0) return; s.zap = (s.weather === "storm" ? 8.5 : 6.5) * (.8 + s.rnd() * .4);
-  const list = s.ships.filter((b) => Math.abs(b.x) < s.HX - 1 && Math.abs(b.y) < s.HY - 1); // 배가 갈 길목을 노린다
-  const b = list.length ? pick(s, list) : { x: 0, y: 0, a: s.rnd() * 6.283, v: 1.6 }, z = { x: b.x + Math.cos(b.a) * b.v * FUSE, y: b.y + Math.sin(b.a) * b.v * FUSE, t: FUSE };
+  if ((s.zap -= dt) > 0) return; s.zap = (s.weather === "storm" ? 10 : 9) * (.8 + s.rnd() * .4);
+  const list = s.ships.filter((b) => Math.abs(b.x) < s.HX - 1 && Math.abs(b.y) < s.HY - 1); // 배가 갈 길목 언저리를 노린다. 가만히 두어도 빗나갈 때가 있다
+  const b = list.length ? pick(s, list) : { x: 0, y: 0, a: s.rnd() * 6.283, v: 1.6 }, off = () => (s.rnd() * 2 - 1) * 1.2, z = { x: b.x + Math.cos(b.a) * b.v * FUSE + off(), y: b.y + Math.sin(b.a) * b.v * FUSE + off(), t: FUSE };
   if (Math.hypot(z.x, z.y) < 2.4 || s.ports.some((p) => dist(p.x, p.y, z.x, z.y) < 2.6)) return; // 등대와 항구에는 떨어지지 않는다
   s.bolts.push(z); log.push({ t: "mark", x: z.x, y: z.y });
 }

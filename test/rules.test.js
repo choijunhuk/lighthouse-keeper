@@ -22,7 +22,10 @@ test("바위는 서로 겹치지 않고 항구를 막지 않는다", () => {
 });
 for (const tall of [false, true]) test(`${tall ? "세로" : "가로"} 화면: 잘할수록 오래 버티고, 아침을 볼 수 있다`, () => {
   const [idle, novice, good] = [null, SKILL["서툰 손"], SKILL["능숙"]].map((k) => nights(tall, k));
-  assert.ok(novice.night > idle.night + .8 && good.night > novice.night + 1, JSON.stringify([idle, novice, good])); assert.ok(good.won > 2 && good.won < 20, String(good.won));
+  assert.ok(novice.night > idle.night + .8 && good.night > novice.night + .4 && good.won > novice.won + 8, JSON.stringify([idle, novice, good]));
+});
+test("보통 실력으로도 이길 수 있고, 처음 세 밤에 끝나는 일은 드물다", () => {
+  const r = Array.from({ length: 40 }, (_, i) => play(i * 77 + 3, i % 2 === 0, SKILL["보통"])), won = r.filter((s) => s.won).length, early = r.filter((s) => !s.won && s.night <= 3).length; assert.ok(won >= 8 && early <= 6, `${won} / ${early}`);
 });
 test("항구에 들어간 배는 같은 순간에 부딪히지 않는다", () => {
   for (const flip of [false, true]) {
@@ -72,7 +75,7 @@ test("배가 다 빠지면 새벽이 오고, 하나를 고르면 다음 밤이�
 });
 test("불빛 안에서 맴도는 배가 있어도 새벽은 온다", () => { const s = sea([ship(1, 5, 5, { v: .01 })], { clock: R.LONG[1] + 29.9 }); assert.ok(run(s, .3).some((l) => l.t === "dawn")); });
 test("마지막 밤을 넘기면 이긴다", () => { const s = sea([], { night: R.NIGHTS, clock: 99 }); assert.deepEqual(R.tick(s, .01).map((l) => l.t), ["won"]); assert.ok(s.won && s.over); });
-test("기회를 잃었으면 수리를 고를 수 있다", () => { for (let seed = 1; seed < 30; seed++) { const s = Object.assign(R.create(seed), { clock: 99, ships: [], lives: 1 }); R.tick(s, .01); const i = s.offer.indexOf("repair"); assert.ok(i >= 0); R.choose(s, i); assert.equal(s.lives, 2); assert.deepEqual(s.gifts, []); } });
+test("새벽마다 기회 하나가 돌아오고, 그래도 모자라면 수리를 고를 수 있다", () => { for (let seed = 1; seed < 30; seed++) { const s = Object.assign(R.create(seed), { clock: 99, ships: [], lives: 1 }); R.tick(s, .01); assert.equal(s.lives, 2); const i = s.offer.indexOf("repair"); assert.ok(i >= 0); R.choose(s, i); assert.equal(s.lives, 3); assert.deepEqual(s.gifts, []); } });
 test("등대 손질: 렌즈, 심지, 순풍, 부표, 종", () => {
   assert.ok(R.reach({ gifts: ["wide"], weather: "calm" }) > R.reach({ gifts: [], weather: "calm" })); assert.ok(R.reach({ gifts: [], weather: "fog" }) < R.SPOT);
   const go = (gifts) => { const s = sea([ship(1, 5, 5, { v: 1 })], { gifts, light: { x: 5, y: 6.2 } }); run(s, .3); return s.ships[0]; }; assert.ok(go(["strong"]).a > go([]).a); assert.ok(go(["swift"]).x > go([]).x);
@@ -86,4 +89,16 @@ test("연습: 기회가 줄지 않고, 불빛으로 끌면 항구에 닿는다",
     assert.ok(home); assert.equal(s.phase, "night");
     const q = R.lesson(5, tall); q.rocks = [{ ...q.ships[0], r: .5 }]; R.tick(q, .01); assert.equal(q.lives, 3);
   }
+});
+
+// ---------- 바깥 검토에서 나온 문제들 ----------
+test("무엇을 고르며 가도 새벽마다 서로 다른 두 가지가 나온다", () => {
+  const seen = new Set(); const go = (gifts, n) => { const key = [...gifts].sort().join(); if (seen.has(n + key)) return; seen.add(n + key); for (const lives of [3, 1]) for (let seed = 1; seed <= 6; seed++) { const s = Object.assign(R.create(seed), { night: n, clock: 999, ships: [], gifts, lives }); R.tick(s, .01); assert.equal(s.offer.filter(Boolean).length, 2, key); assert.notEqual(s.offer[0], s.offer[1]); if (n < 6) for (const g of s.offer) if (g !== "repair") go([...gifts, g], n + 1); } };
+  go([], 1); assert.ok(seen.size > 60);
+});
+test("시간이 멈추면 아무 일도 일어나지 않는다", () => { const s = sea([ship(1, 1.54, 0), ship(2, 2, 0)], { rocks: [{ x: 0, y: 0, r: 1.25 }], light: { x: 1.8, y: 0 } }); for (let i = 0; i < 5; i++) assert.deepEqual(R.tick(s, 0), []); assert.deepEqual(s.ships.map((b) => b.x), [1.54, 2]); });
+test("예고에 쓰는 속도가 실제 움직임과 같다", () => { for (const lit of [true, false]) { const s = sea([ship(1, 5, 5, { v: 1, a: .4 })], { gifts: ["swift"], wind: [.1, .05], light: lit ? { x: 5.05, y: 5 } : { x: 99, y: 99 } }); s.ships[0].lit = lit; const [vx, vy] = R.pace(s, s.ships[0]); R.tick(s, .01); assert.ok(Math.abs(s.ships[0].x - 5 - vx * .01) < 1e-9 && Math.abs(s.ships[0].y - 5 - vy * .01) < 1e-9); } });
+test("화면을 돌려도 배들의 형편은 그대로이고, 두 번 돌리면 처음과 같다", () => {
+  const make = () => { const s = R.create(9); s.light = { x: 4, y: 3 }; s.weather = "wind"; s.wind = [.1, .2]; for (let i = 0; i < 400; i++) R.tick(s, 1 / 30); return s; }, a = make(), b = make(); assert.ok(a.ships.length); R.flip(b); assert.deepEqual([b.tall, b.HX, b.HY], [true, a.HY, a.HX]);
+  for (let i = 0; i < 90; i++) { a.next = b.next = 9; R.tick(a, 1 / 30); R.tick(b, 1 / 30); } assert.equal(a.lives, b.lives); a.ships.forEach((q, i) => assert.ok(Math.abs(q.x - b.ships[i].y) < 1e-6 && Math.abs(q.y - b.ships[i].x) < 1e-6));
 });

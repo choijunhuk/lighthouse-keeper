@@ -1,6 +1,6 @@
 // 등대지기: 화면과 조작. 규칙은 rules.js, 바다는 sea.js, 배는 ships.js, 땅은 harbor.js에 있다
 import { kit, calm, touch, el } from "./kit.js";
-import { NIGHTS, LIVES, FUSE, SHIPS, LONG, create, tick, choose, reach, lesson, again } from "./rules.js";
+import { NIGHTS, LIVES, FUSE, SHIPS, LONG, create, tick, choose, reach, pace, flip, lesson, again } from "./rules.js";
 import { THREE, load, makeStage, sparks, flashes } from "./stage3d.js";
 import { makeSea, swell, setSwell, LAMP, HASH } from "./sea.js";
 import { makeShips, TINT, GHOST } from "./ships.js";
@@ -39,25 +39,29 @@ export async function start(root) {
 
   // ---------- 위쪽 표시 ----------
   const lifeEl = el("p", "life", k.hud), nightEl = el("div", "goal", k.hud), scoreEl = el("p", "score", k.hud, "<b>0</b>"), giftEl = el("ul", "gifts", k.hud), banner = el("div", "banner", root); lifeEl.setAttribute("role", "img");
-  let s = create(1), boats = new Map(), sinking = [], jobs = [], clock = 0, view = "title", begun = false, shake = 0, hurt = 0, white = 0, storm = 6, shown = 0, day = 0, lampOn = 1, tipAt = 0, cause = "", camK = 1.2, ratio = 1, slow = 0; const aim = new THREE.Vector2(3, 3), keys = new Set(), mood = { swell: 1, rain: 0, fog: 0, gust: 0 }, camP = new THREE.Vector3(), camL = new THREE.Vector3(), goal = { p: new THREE.Vector3(), l: new THREE.Vector3() }, v3 = new THREE.Vector3();
+  let s = create(1), boats = new Map(), sinking = [], jobs = [], clock = 0, view = "title", begun = false, shake = 0, hurt = 0, white = 0, storm = 6, shown = 0, day = 0, lampOn = 1, tipAt = 0, cause = "", before = 0, camK = 1.2, ratio = 1, slow = 0; const aim = new THREE.Vector2(3, 3), keys = new Set(), mood = { swell: 1, rain: 0, fog: 0, gust: 0 }, camP = new THREE.Vector3(), camL = new THREE.Vector3(), goal = { p: new THREE.Vector3(), l: new THREE.Vector3() }, v3 = new THREE.Vector3();
   const later = (ms, fn) => jobs.push({ at: clock + ms / 1000, fn }), jolt = (v) => { if (k.tremble) shake = Math.max(shake, v); }, told = new Set((k.keep("told") ?? "").split(",").filter(Boolean));
   const tip = (t) => { k.tip(t); tipAt = clock; }, once = (key, t) => { if (told.has(key)) return; told.add(key); k.keep("told", [...told].join(",")); tip(t); };
   function hud() { lifeEl.innerHTML = Array.from({ length: LIVES }, (_, i) => `<i class="${i < s.lives ? "on" : ""}">${SHIP}</i>`).join(""); lifeEl.setAttribute("aria-label", `남은 기회 ${s.lives}`); giftEl.innerHTML = [...new Set(s.gifts)].map((g) => `<li title="${GIFT[g].name}: ${GIFT[g].what}" aria-label="${GIFT[g].name}">${GIFT[g].icon}</li>`).join(""); nightEl.innerHTML = s.lesson ? "<b>연습</b>" : `<b>${NTH[s.night]} 밤</b><span>${SKY[s.weather]}</span><i class="bar"><i></i></i>`; }
   const burst = (x, y, z, n, o) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, e = Math.random(), v = (o.v ?? 2) * (.4 + Math.random() * .8); glow.add({ x, y, z, vx: Math.cos(a) * v * .8, vy: (o.up ?? 1) * v * e, vz: Math.sin(a) * v * .8, life: .6 + Math.random() * .6, size: .1, ...o.p }); } };
   function pop(x, y, text, bad) { const v = v3.set(x, 1.3, y).project(camera), e = el("b", "pop" + (bad ? " bad" : ""), k.board, text); e.style.left = Math.max(12, Math.min(88, (v.x + 1) * 50)) + "%"; e.style.top = Math.max(14, (1 - v.y) * 50) + "%"; setTimeout(() => e.remove(), 1300); }
   function shout(big, sub) { banner.innerHTML = `<b>${big}</b><span>${sub}</span>`; banner.classList.remove("on"); void banner.offsetWidth; banner.classList.add("on"); }
-  const fade = (fn, ms = 360) => { k.veil.classList.add("on"); later(ms, () => { fn(); k.veil.classList.remove("on"); }); };
+  const fade = (fn, ms = 360) => { jobs.length = 0; k.veil.classList.add("on"); later(ms, () => { fn(); k.veil.classList.remove("on"); }); };
 
   // ---------- 판의 흐름 ----------
   function lay(next) { // 바다를 새로 깐다
-    root.classList.remove("scene");    s = next; for (const g of [...boats.values(), ...sinking.map((q) => q.g)]) ships.give(g); boats.clear(); sinking = []; jobs.length = 0; land.build(s); uni.rocks.value.forEach((v, i) => { const r = s.rocks[i]; r ? v.set(r.x, r.y, r.r) : v.set(0, 0, 0); }); s.ports.forEach((p, i) => uni.ports.value[i].set(p.x, p.y, 0, 0)); aim.set(s.light.x, s.light.y); lampOn = 1; guide.visible = false; hurt = 0; hud();
+    root.classList.remove("scene"); k.close(false); day = white = shake = slow = 0; Object.assign(mood, MOOD[next.weather]); for (const z of strikes) { scene.remove(z.o); z.o.geometry.dispose(); } strikes.length = 0;
+    s = next; for (const g of [...boats.values(), ...sinking.map((q) => q.g)]) ships.give(g); boats.clear(); sinking = []; jobs.length = 0; ground(); lampOn = 1; guide.visible = false; hurt = 0; hud();
   }
+  function ground() { land.build(s); uni.rocks.value.forEach((v, i) => { const r = s.rocks[i]; r ? v.set(r.x, r.y, r.r) : v.set(0, 0, 0); }); s.ports.forEach((p, i) => uni.ports.value[i].set(p.x, p.y, 0, 0)); aim.set(s.light.x, s.light.y); }
+  /** 폰을 돌리거나 창 모양이 바뀌면 바다도 같은 방향으로 돌린다 */
+  function turned() { if (!begun || tall() === s.tall) return; flip(s); ground(); if (view === "play") snap("play"); }
   const tall = () => k.board.clientWidth < k.board.clientHeight, seed = () => Date.now() & 0x7fffffff;
-  function newRun() { shown = 0; scoreEl.firstChild.textContent = "0"; cause = ""; lay(create(seed(), tall())); view = "play"; camK = 1.6; k.tip(""); snap("play", 1.08); nightfall(); }
+  function newRun() { before = k.best; shown = 0; scoreEl.firstChild.textContent = "0"; cause = ""; lay(create(seed(), tall())); view = "play"; camK = 1.6; k.tip(""); snap("play", 1.08); nightfall(); }
   function nightfall() { view = "play"; camK = 1.7; root.classList.remove("scene"); hud(); snd.scene(s.weather === "storm" ? "storm" : "night"); snd.danger(0); shout(`${NTH[s.night]} 밤`, { calm: "배를 같은 색 항구로 데려가세요", wind: "바람이 배를 한쪽으로 밉니다", fog: "안개가 불빛을 좁힙니다", bolt: "보랏빛 원에는 곧 벼락이 떨어집니다", storm: "바람과 벼락이 함께 옵니다" }[s.weather]); }
   function practice() { lay(lesson(seed(), tall())); view = "play"; camK = 1.6; snap("play", 1.08); snd.scene("night"); tip(touch ? "바다를 누르고 끌어 <b>불빛을 배 위로</b> 옮기세요." : "마우스나 화살표 키로 <b>불빛을 배 위로</b> 옮기세요."); }
   function dawnBreak() {
-    view = "dawn"; camK = .9; root.classList.add("scene"); snd.scene("dawn"); snd.danger(0); k.tip(""); shout(`${NTH[s.night]} 밤이 지났습니다`, `+${20 * s.night}`); snd.fx((v, t, to) => [0, 4, 7, 12].forEach((n, i) => v.bell(523 * 2 ** (n / 12), t + i * .16, .16, 2, to)));
+    view = "dawn"; camK = .9; root.classList.add("scene"); snd.scene("dawn"); snd.danger(0); k.tip(""); shout(`${NTH[s.night]} 밤이 지났습니다`, `+${20 * s.night}${s.healed ? ", 기회 하나를 되찾았습니다" : ""}`); hud(); snd.fx((v, t, to) => [0, 4, 7, 12].forEach((n, i) => v.bell(523 * 2 ** (n / 12), t + i * .16, .16, 2, to)));
     later(2500, () => {
       const o = k.open({ cls: "dawn", html: `<div><h2>등대를 손볼 시간입니다</h2><p>다음은 ${NTH[s.night + 1]} 밤, ${SKY[s.plan[s.night + 1]]}입니다.</p><div class="pair">${s.offer.map((g, i) => `<button type="button" class="gift" data-i="${i}">${GIFT[g].icon}<strong>${GIFT[g].name}</strong><span>${GIFT[g].what}</span></button>`).join("")}</div></div>` }), list = [...o.querySelectorAll(".gift")];
       const take = (i) => { if (s.phase !== "dawn") return; snd.fx((v, t, to) => { v.bell(660, t, .2, 1.2, to); v.bell(990, t + .1, .16, 1.4, to); }); k.close(); choose(s, i); uni.ports.value.forEach((p) => { p.z = .6; }); nightfall(); };
@@ -65,7 +69,7 @@ export async function start(root) {
     });
   }
   function finish(won) {
-    view = won ? "win" : "dark"; root.classList.add("scene"); camK = won ? .8 : 1; k.tip(""); snd.danger(0); snd.scene(won ? "dawn" : "title"); const fresh = k.record(s.score);
+    view = won ? "win" : "dark"; root.classList.add("scene"); camK = won ? .8 : 1; k.tip(""); snd.danger(0); snd.scene(won ? "dawn" : "title"); k.record(s.score); const fresh = s.score > before; // 판 도중에도 기록을 적으므로, 시작할 때의 기록과 견준다
     if (!won) snd.fx((v, t, to) => { v.tone(147, t, .3, 1.6, "sawtooth", .4, to); v.bell(98, t + .2, .3, 3, to); }); else snd.fx((v, t, to) => [0, 4, 7, 12, 16].forEach((n, i) => v.bell(523 * 2 ** (n / 12), t + i * .16, .2, 2.4, to)));
     later(won ? 2600 : 2100, () => { k.open({ cls: won ? "end won" : "end", wait: 350, html: `<div><h2>${won ? "아침이 왔습니다" : "불이 꺼졌습니다"}</h2><p>${won ? "이레 밤을 모두 지켰습니다." : `${NTH[s.night]} 밤, ${cause}`}</p><dl><div><dt>점수</dt><dd>${s.score.toLocaleString()}</dd></div><div><dt>최고</dt><dd>${k.best.toLocaleString()}</dd></div><div><dt>구한 배</dt><dd>${s.saved}</dd></div><div><dt>이어 넣기</dt><dd>${s.best}</dd></div></dl>${fresh && s.score ? '<p class="fresh">최고 기록입니다</p>' : ""}<button type="button" class="btn">다시 켜기</button></div>` }).querySelector(".btn").onclick = () => { k.close(); fade(newRun); }; });
   }
@@ -75,7 +79,7 @@ export async function start(root) {
   function happen(e) {
     if (e.t === "home") {
       const c = TINT[e.color]; pop(e.x, e.y, `${e.n > 1 ? `<i>${e.n}척 이어서</i>` : ""}+${e.pay}`); uni.ports.value[e.color].z = 1; flash.at(e.x, 1.4, e.y, c, 40, .7); burst(e.x, .5, e.y, 50, { v: 2.8, up: 2, p: { r: 2.4, gr: 1.6, b: .6, g: 3, size: .11 } }); burst(e.x, .4, e.y, 30, { v: 1.8, up: 1.6, p: { r: e.color ? .3 : 2.6, gr: e.color ? 1 : .35, b: e.color ? 2.6 : .5, size: .18, life: 1.1 } });
-      snd.fx((v, t, to) => { const f = 523 * 1.1225 ** Math.min(9, (e.n - 1) * 2); v.bell(f, t, .24, 1.4, to); v.bell(f * 1.5, t + .1, .18, 1.6, to); v.whoosh(t, .12, 300, 900, .5, .6, to); }); k.record(s.score);
+      snd.fx((v, t, to) => { const f = 523 * 1.1225 ** Math.min(9, (e.n - 1) * 2); v.bell(f, t, .24, 1.4, to); v.bell(f * 1.5, t + .1, .18, 1.6, to); v.whoosh(t, .12, 300, 900, .5, .6, to); }); if (!s.lesson) k.record(s.score);
       if (s.lesson) { k.keep("taught", 1); guide.visible = false; tip("잘했습니다. 이제 밤이 옵니다."); later(1700, () => fade(newRun)); } else once("home", "서둘러 이어서 넣으면 점수가 두 배, 세 배로 커집니다.");
     }
     if (e.t === "wreck") {
@@ -96,7 +100,8 @@ export async function start(root) {
   // ---------- 조작: 폰에서는 손가락에 가리지 않게 불빛을 조금 위에 둔다 ----------
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), dom = S.r.domElement, inPlay = () => begun && view === "play" && !k.paused;
   const point = (e) => { if (!inPlay()) return; const b = dom.getBoundingClientRect(), up = e.pointerType === "touch" ? 46 * Math.max(0, Math.min(1, (b.bottom - e.clientY) / 120)) : 0; ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - up - b.top) / b.height * 2), camera); if (ray.ray.intersectPlane(plane, hit)) aim.set(Math.max(-s.HX - 1, Math.min(s.HX + 1, hit.x)), Math.max(-s.HY - 1, Math.min(s.HY + 1, hit.z))); };
-  k.listen(dom, "pointerdown", (e) => { if (e.pointerType === "touch") dom.setPointerCapture(e.pointerId); point(e); }); k.listen(dom, "pointermove", (e) => { if (e.pointerType !== "touch" || e.buttons) point(e); });
+  let finger = null; // 먼저 닿은 손가락 하나만 따른다
+  k.listen(dom, "pointerdown", (e) => { if (e.pointerType === "touch") { if (finger !== null) return; finger = e.pointerId; dom.setPointerCapture(e.pointerId); } point(e); }); k.listen(dom, "pointermove", (e) => { if (e.pointerType !== "touch" || e.pointerId === finger) point(e); }); for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) k.listen(dom, type, (e) => { if (e.pointerId === finger) finger = null; });
   const DIR = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1], KeyD: [1, 0], KeyA: [-1, 0], KeyS: [0, 1], KeyW: [0, -1] }; k.listen(window, "keydown", (e) => { if (DIR[e.code] && inPlay() && !e.ctrlKey && !e.metaKey) { e.preventDefault(); keys.add(e.code); } }); k.listen(window, "keyup", (e) => keys.delete(e.code)); k.listen(window, "blur", () => keys.clear());
   k.menuItems = () => begun ? [["처음부터 다시", () => fade(newRun)], ["연습 다시 하기", () => fade(practice)]] : [];
 
@@ -106,7 +111,7 @@ export async function start(root) {
     title() { ratio < .8 ? (goal.p.set(-3, 1.15, 9.8), goal.l.set(-.1, 1.75, 0)) : (goal.p.set(-4.6, 1.05, 6.6), goal.l.set(-1.85, 2.25, 0)); },
     dawn() { ratio < .8 ? (goal.p.set(-2.6, 2.2, 13), goal.l.set(0, 2.7, 0)) : (goal.p.set(-3.4, 1.7, 9.4), goal.l.set(-.2, 2.6, 0)); }, win() { VIEW.dawn(); }, dark() { ratio < .8 ? (goal.p.set(2.4, 2.4, 11), goal.l.set(0, -1.6, 0)) : (goal.p.set(3, 2.4, 9.4), goal.l.set(0, -.7, 0)); },
   };
-  const snap = (v, far = 1) => { VIEW[v](); camP.copy(goal.p).multiplyScalar(far); camL.copy(goal.l); }, fit = (r) => { ratio = r; }, resize = () => S.size(fit), ro = new ResizeObserver(() => requestAnimationFrame(() => { resize(); S.comp.render(); })); ro.observe(k.board); k.onStop(() => ro.disconnect());
+  const snap = (v, far = 1) => { VIEW[v](); camP.copy(goal.p).multiplyScalar(far); camL.copy(goal.l); }, fit = (r) => { ratio = r; }, resize = () => S.size(fit), ro = new ResizeObserver(() => requestAnimationFrame(() => { turned(); resize(); S.comp.render(); })); ro.observe(k.board); k.onStop(() => ro.disconnect());
 
   // ---------- 시작 화면 ----------
   const splash = el("div", "title", root, `<h2>등대지기</h2><p>불빛이 닿는 배만 길을 찾습니다.<br>이레 밤을 지켜 주세요.</p><button type="button" class="btn">불 켜기</button>${k.best ? `<small>최고 ${k.best.toLocaleString()}점</small>` : ""}`); root.classList.add("intro");
@@ -117,22 +122,22 @@ export async function start(root) {
 
   const A0 = new THREE.Vector3(), B0 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), nightC = new THREE.Color(0xc4cfe2), dawnC = new THREE.Color(1.5, 1.05, .9), moonN = new THREE.Color(0xb9cdf0), moonD = new THREE.Color(0xffa864), skyN = new THREE.Color(0x93a9c9), skyD = new THREE.Color(0xffc4a0);
   k.loop((dt, t, real) => {
-    S.watch(dt, fit); if (k.paused && view === "play") { dt = 0; real = 0; } if (slow > 0) { slow -= real; dt *= .4; real *= .4; } clock += real;
+    S.watch(dt, fit); if (k.paused) { if (view === "play") dt = 0; real = 0; } if (slow > 0) { slow -= real; dt *= .4; real *= .4; } clock += real;
     for (const j of [...jobs].sort((a, b) => a.at - b.at)) if (j.at <= clock && jobs.includes(j)) { jobs.splice(jobs.indexOf(j), 1); j.fn(); }
     if (tipAt && clock - tipAt > 8 && !s.lesson) { tipAt = 0; k.tip(""); }
     if (view === "play") for (const q of keys) { aim.x = Math.max(-s.HX, Math.min(s.HX, aim.x + DIR[q][0] * 14 * dt)); aim.y = Math.max(-s.HY, Math.min(s.HY, aim.y + DIR[q][1] * 14 * dt)); }
     if (view === "title") aim.set(-1.4 + Math.sin(t * .3) * 3.6, 3 + Math.cos(t * .42) * .8); else if (view === "dawn" || view === "win") aim.set(Math.sin(t * .35) * 5, 5);
     const f = Math.min(1, dt * 12); s.light.x += (aim.x - s.light.x) * f; s.light.y += (aim.y - s.light.y) * f;
-    if (view === "play") for (const e of tick(s, dt)) happen(e); else if (view === "title") for (const b of s.ships) { b.x += Math.cos(b.a) * b.v * dt; b.y += Math.sin(b.a) * b.v * dt; }
+    if (view === "play" && dt > 0) for (const e of tick(s, dt)) happen(e); else if (view === "title") for (const b of s.ships) { b.x += Math.cos(b.a) * b.v * dt; b.y += Math.sin(b.a) * b.v * dt; }
 
     // 배
-    let heat = 0; const live = new Set(s.ships.map((b) => b.id)); for (const [id, g] of boats) if (!live.has(id)) { ships.give(g); boats.delete(id); }
+    let heat = 0; const speed = new Map(s.ships.map((b) => [b, pace(s, b)])), live = new Set(s.ships.map((b) => b.id)); for (const [id, g] of boats) if (!live.has(id)) { ships.give(g); boats.delete(id); }
     uni.ships.value.forEach((v, i) => { const b = s.ships[i], g = b && boats.get(b.id); v.set(b?.x ?? 0, b?.y ?? 0, b?.a ?? 0, b ? Math.min(1.4, .35 + b.v * .9) : 0); if (g) uni.lamps.value[i].set(g.userData.tint.r, g.userData.tint.g, g.userData.tint.b, SHIPS[b.type].r * 3.9); else uni.lamps.value[i].set(0, 0, 0, 1); });
     for (const b of s.ships) {
       let g = boats.get(b.id); if (!g) { g = ships.take(b.type, b.color); boats.set(b.id, g); g.userData.was = b.a; if (begun && !s.lesson) { if (b.type === "ghost") { once("ghost", "<b>유령선</b>입니다. 항구에 들이지 말고 바위로 이끌거나 바다로 내보내세요."); snd.fx((v, q, to) => { v.tone(330, q, .1, 1.6, "sine", .6, to); v.tone(349, q + .1, .08, 1.6, "sine", .6, to); }); } else if (b.type === "cargo") once("cargo", "<b>화물선</b>은 천천히 돌지만 점수가 큽니다."); else if (b.type === "fast") once("fast", "<b>쾌속정</b>은 빨리 달리고 빨리 돕니다."); } }
       const u = g.userData, turn = dt ? Math.atan2(Math.sin(b.a - u.was), Math.cos(b.a - u.was)) / dt : 0; u.was = b.a; ships.ride(g, b.x, b.y, b.a, t, Math.max(-1.6, Math.min(1.6, turn)), mood.gust * .15); u.glow += ((b.lit ? .42 : b.type === "ghost" ? .75 : .26) - u.glow) * Math.min(1, dt * 7); u.cm.emissiveIntensity = u.glow;
       if (b.lit && !s.lesson && b.type !== "ghost") once("lit", `${COLOR[b.color]} 돛은 <b>${COLOR[b.color]} 항구</b>로 데려가세요.`);
-      const vx = Math.cos(b.a) * b.v + s.wind[0], vy = Math.sin(b.a) * b.v + s.wind[1], r = SHIPS[b.type].r; let warn = 0; for (let q = .2; q < 3.2 && !warn; q += .25) { const x = b.x + vx * q, y = b.y + vy * q; if (b.type !== "ghost" && s.rocks.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r) || b.type === "ghost" && s.ports.some((o) => Math.hypot(o.x - x, o.y - y) < 1.35) || s.ships.some((o) => o !== b && !(o.lit && b.lit) && Math.hypot(o.x + (Math.cos(o.a) * o.v + s.wind[0]) * q - x, o.y + (Math.sin(o.a) * o.v + s.wind[1]) * q - y) < r + SHIPS[o.type].r) || s.bolts.some((z) => Math.abs(z.t - q) < .3 && Math.hypot(z.x - x, z.y - y) < 1.35)) warn = q; }
+      const [vx, vy] = speed.get(b), r = SHIPS[b.type].r; let warn = 0; for (let q = .2; q < 3.2 && !warn; q += .25) { const x = b.x + vx * q, y = b.y + vy * q; if (b.type !== "ghost" && s.rocks.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r) || b.type === "ghost" && s.ports.some((o) => Math.hypot(o.x - x, o.y - y) < 1.35) || s.ships.some((o) => o !== b && !(o.lit && b.lit) && Math.hypot(o.x + speed.get(o)[0] * q - x, o.y + speed.get(o)[1] * q - y) < r + SHIPS[o.type].r) || s.bolts.some((z) => Math.abs(z.t - q) < .3 && Math.hypot(z.x - x, z.y - y) < 1.35)) warn = q; }
       if (warn) heat = Math.max(heat, 1 - warn / 4); const m = u.line.material.uniforms, go = Math.hypot(vx, vy); m.c.value.setRGB(warn ? 6 : 1, warn ? .5 : 1.1, warn ? .7 : 1.3); m.a.value = view === "title" ? 0 : warn ? .95 : .42; m.n.value = go * 2.2; u.line.rotation.y = -(Math.atan2(vy, vx) - b.a); u.line.scale.set(go * 2.6, 1, warn ? 2.4 : 1.5); u.line.position.x = r * 1.9;
       if (Math.random() < dt * 10 * b.v) glow.add({ x: b.x + Math.cos(b.a) * r * 2, y: .12, z: b.y + Math.sin(b.a) * r * 2, vx: -Math.sin(b.a) * (Math.random() - .5) * 1.8, vy: .9, vz: Math.cos(b.a) * (Math.random() - .5) * 1.8, r: .4, gr: .55, b: .75, g: 4, life: .5, size: .08 }); if (b.type === "ghost" && Math.random() < dt * 22) glow.add({ x: b.x + (Math.random() - .5) * .8, y: .1 + Math.random() * .9, z: b.y + (Math.random() - .5) * .8, vx: 0, vy: .25, vz: 0, r: .25, gr: 1.4, b: .8, life: 1.3, size: .2, sway: .3, bright: .5 });
     }
@@ -147,7 +152,7 @@ export async function start(root) {
     for (const z of [...strikes]) { z.t -= dt; z.o.visible = z.t > 0 && Math.sin(z.t * 90) > -.4; if (z.t <= 0) { scene.remove(z.o); z.o.geometry.dispose(); strikes.splice(strikes.indexOf(z), 1); } }
     uni.bolts.value.forEach((v, i) => { const z = s.bolts[i]; z && view === "play" ? v.set(z.x, z.y, Math.max(.001, z.t / FUSE)) : v.set(0, 0, 0); });
     rain.visible = mood.rain > .02 && !calm; if (rain.visible) { const gx = 2.2 + mood.gust * 5 * Math.sign(s.wind[0] || 1); drops.forEach((d, i) => { d[1] -= dt * 19; d[0] -= dt * gx; if (d[1] < 0) { d[0] = (Math.random() - .5) * 38; d[1] = 14; d[2] = (Math.random() - .5) * 30; } rainP.set([d[0], d[1], d[2], d[0] + gx * .022, d[1] + .42, d[2]], i * 6); }); rain.geometry.attributes.position.needsUpdate = true; rainM.opacity = .16 * mood.rain; }
-    snd.bed("sea", .1 + mood.swell * .05, 420, .4); snd.bed("rain", mood.rain * .1, 3800, .3); snd.bed("wind", .02 + mood.gust * .16, 520 + Math.sin(t * .7) * 220, 2.4);
+    const still = k.paused ? .35 : 1; snd.bed("sea", (.1 + mood.swell * .05) * still, 420, .4); snd.bed("rain", mood.rain * .1 * still, 3800, .3); snd.bed("wind", (.02 + mood.gust * .16) * still, 520 + Math.sin(t * .7) * 220, 2.4);
 
     // 불빛
     for (const p of uni.ports.value) { p.z = Math.max(0, p.z - dt * 1.1); if (!s.lesson) p.w = 0; } if (s.lesson && begun) uni.ports.value[1].w = 0; const want = view === "dark" ? 0 : 1 - ease2 * .7; lampOn += (want - lampOn) * Math.min(1, dt * (view === "dark" ? 2.4 : 5)); if (view === "dark" && lampOn > .05) lampOn *= .85 + Math.random() * .2; const on = Math.max(0, Math.min(1, lampOn)), R = reach(s); uni.t.value = t % 2000; uni.light.value.set(s.light.x, s.light.y); uni.on.value = on; uni.spot.value += (R - uni.spot.value) * Math.min(1, dt * 3);
@@ -155,7 +160,7 @@ export async function start(root) {
 
     if (shown !== s.score && view !== "title") { const d = s.score - shown; shown = d < 2 ? s.score : shown + Math.ceil(d * Math.min(1, dt * 9)); scoreEl.firstChild.textContent = shown.toLocaleString(); } if (!s.lesson) { const bar = nightEl.querySelector(".bar i"); if (bar) bar.style.width = Math.min(100, s.clock / LONG[s.night] * 100) + "%"; }
     glow.run(dt, t); glow.m.uniforms.px.value = S.r.domElement.height * 1.85;
-    VIEW[view](); const q = 1 - Math.exp(-(k.paused ? 1 / 60 : real) * camK); camP.lerp(goal.p, q); camL.lerp(goal.l, q); camera.position.copy(camP); if (!calm) { const m = view === "play" ? .12 : .34; camera.position.x += Math.sin(t * .2) * m; camera.position.y += Math.sin(t * .5) * m * .22; }
+    VIEW[view](); scene.fog.density = .012 * Math.min(1, 46 / camP.length()); const q = 1 - Math.exp(-(k.paused ? dt : real) * camK); camP.lerp(goal.p, q); camL.lerp(goal.l, q); camera.position.copy(camP); if (!calm) { const m = view === "play" ? .12 : .34; camera.position.x += Math.sin(t * .2) * m; camera.position.y += Math.sin(t * .5) * m * .22; }
     shake = Math.max(0, shake - dt * 1.7); hurt = Math.max(0, hurt - dt * 1.5); const jig = shake * shake * 1.5; camera.position.x += Math.sin(t * 67) * jig; camera.position.z += Math.cos(t * 53) * jig; camera.lookAt(camL);
     S.grade.t.value = t % 10; S.grade.hurt.value = hurt; S.grade.punch.value = white * .5; S.comp.render();
   });

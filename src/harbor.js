@@ -40,7 +40,7 @@ export function makeLand({ scene, harbor }) {
   let built = [];
   return {
     map, parts: A.parts, glowAt, isle,
-    build(s) { built.forEach((o) => drop(o, keep)); built = []; const put = (o) => { scene.add(o); built.push(o); }; s.rocks.forEach((r, i) => { if (r.isle) return; put(rock(r.x, r.y, r.r * 1.12, r.r * 1.35, i * 7.3 + r.x)); if (r.r > .6) put(rock(r.x + r.r * .7, r.y + r.r * .5, r.r * .5, r.r * .55, i * 3.1, 8)); }); s.ports.forEach((p) => put(village(p, s.tall))); },
+    build(s) { built.forEach((o) => drop(o, keep)); built = []; const put = (o) => { scene.add(o); built.push(o); }; s.rocks.forEach((r, i) => { if (r.isle) return; put(rock(r.x, r.y, r.r * 1.12, r.r * 1.35, i * 7.3 + r.x)); if (r.r > .6) put(rock(r.x + r.r * .42, r.y + r.r * .3, r.r * .46, r.r * .8, i * 3.1, 8)); }); s.ports.forEach((p) => put(village(p, s.tall))); },
     lamp(on, t) { lampL.intensity = 9 * on; flare.material.opacity = on * (.85 + Math.sin(t * 7) * .05); flare.visible = on > .02; bulb.color.setRGB(.2 + 14 * on, .2 + 9 * on, .2 + 4 * on); glass.emissiveIntensity = 2.2 * on; },
   };
 }
