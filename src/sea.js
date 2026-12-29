@@ -1,0 +1,43 @@
+// 밤바다: 파도, 불빛이 닿은 물, 물거품, 뱃길, 빗방울 자국, 벼락 예고, 안개
+import { THREE } from "./stage3d.js";
+export const LAMP = 2.95; // 등대 불의 높이
+// 파도: [x방향, z방향, 빠르기, 높이]. 화면의 셰이더와 배의 출렁임이 같은 식을 쓴다
+const WAVES = [[.55, .32, .9, .085], [-.38, .74, 1.15, .06], [1.15, -.62, 1.6, .036], [.3, 1.7, 2.1, .022], [-1.9, .5, 2.4, .015]];
+let height = 1; export const setSwell = (v) => { height = v; };
+export const swell = (x, z, t) => WAVES.reduce((n, [a, b, w, h]) => n + Math.sin(a * x + b * z + w * t) * h, 0) * height;
+const sum = (f) => WAVES.map((w) => f(...w.map((v) => v.toFixed(3)))).join(" + ");
+export const HASH = `float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n2(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+1.), f.x), f.y); }`;
+const VERT = `uniform float t, tall; varying vec3 p; varying float h; void main(){ vec4 w = modelMatrix * vec4(position, 1.); h = (${sum((a, b, w, k) => `sin(${a} * w.x + ${b} * w.z + ${w} * t) * ${k}`)}) * tall; w.y += h; p = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const FRAG = `uniform float t, on, spot, day, rain, tall, gust; uniform vec2 light, wind; uniform vec3 rocks[9]; uniform vec4 ships[14]; uniform vec4 lamps[14]; uniform vec4 ports[2]; uniform vec3 bolts[3]; uniform sampler2D foam; uniform vec3 moon; varying vec3 p; varying float h; ${HASH}
+float d2(vec2 q){ return n2(q) * .6 + n2(q * 2.3 + 5.) * .28 + n2(q * 5.1) * .12; }
+void main(){
+  vec2 q = p.xz; vec2 g = tall * vec2(${sum((a, b, w, k) => `cos(${a} * q.x + ${b} * q.y + ${w} * t) * ${k} * ${a}`)}, ${sum((a, b, w, k) => `cos(${a} * q.x + ${b} * q.y + ${w} * t) * ${k} * ${b}`)});
+  vec2 u = q * 1.25 + vec2(t * .3, t * .2), v = q * 3.3 - vec2(t * .3, -t * .42); float e = .07, a0 = d2(u), b0 = d2(v);
+  g += vec2(d2(u + vec2(e, 0.)) - a0, d2(u + vec2(0., e)) - a0) / e * .2 + vec2(d2(v + vec2(e, 0.)) - b0, d2(v + vec2(0., e)) - b0) / e * .12;
+  if (rain > .01) { vec2 c = q * 2.6, i = floor(c), f = fract(c) - .5; float k = h2(i + floor(t * 1.7 + h2(i) * 9.)), a = fract(t * 1.7 + h2(i) * 9.), r = length(f - (vec2(k, fract(k * 7.)) - .5) * .5); g += normalize(f + .001) * smoothstep(.05, 0., abs(r - a * .4)) * (1. - a) * rain * .5; }
+  vec3 N = normalize(vec3(-g.x, 1., -g.y)), V = normalize(cameraPosition - p); float F = .022 + .978 * pow(1. - max(0., dot(N, V)), 5.); vec3 R = reflect(-V, N);
+  vec3 low = mix(vec3(.07, .125, .21), vec3(.66, .31, .2), day), high = mix(vec3(.016, .034, .078), vec3(.15, .15, .26), day), sky = mix(low, high, clamp(R.y * 1.35, 0., 1.)); float m = max(0., dot(R, moon)); vec3 mc = mix(vec3(.62, .76, 1.), vec3(1.5, .72, .3), day); sky += mc * (pow(m, 380.) * 1.5 + pow(m, 30.) * (.11 + day * .5));
+  float crest = smoothstep(.0, .16, h + (a0 - .5) * .12); vec3 c = mix(vec3(.006, .021, .041), vec3(.011, .056, .078), .25 + crest * .5) * (1. + day * 1.6) + sky * F * 1.15; c += mc * pow(max(0., dot(N, normalize(V + moon))), 210.) * (.2 + day * .3);
+  // 불빛이 닿은 물: 속은 청록으로 비치고 물결 머리만 노랗게 빛난다
+  float d = distance(q, light), s = smoothstep(spot, spot * .55, d) * on; vec3 L = normalize(vec3(0., ${LAMP.toFixed(2)}, 0.) - p); float di = max(0., dot(N, L)), sp = pow(max(0., dot(N, normalize(L + V))), 60.), rip = pow(1. - abs(a0 * 2. - 1.), 5.) * .6 + pow(1. - abs(b0 * 2. - 1.), 6.) * .4;
+  float near = mix(.5, 1., smoothstep(1.5, 7., length(light))); c += s * near * (vec3(.03, .23, .2) * (.5 + h * 1.8 + a0 * .5) + vec3(1., .62, .24) * (.1 + di * .16 + rip * .34) + vec3(1., .85, .55) * sp * 1.4); c += vec3(1., .75, .4) * (smoothstep(.05, 0., abs(d - spot)) * .3 + exp(-max(0., d - spot) * 1.6) * .035) * on;
+  for (int i = 0; i < 2; i++) { vec4 b = ports[i]; float k = distance(q, b.xy); vec3 pc = i == 0 ? vec3(1., .1, .16) : vec3(.1, .42, 1.); float an = atan(q.y - b.y, q.x - b.x), dash = step(.4, fract(an * 14. / 6.2832 + t * .12)); c += pc * (exp(-k * .9) * .16 * (.5 + b0) + smoothstep(.06, 0., abs(k - 1.35)) * (dash * (.55 + b.w * .8) + b.z * 3.) + b.z * exp(-k) * .8 + b.w * smoothstep(.2, 0., abs(k - fract(t * .7) * 1.35)) * .35); }
+  float f1 = texture2D(foam, q * .15 + vec2(t * .012, -t * .008)).r, f2 = texture2D(foam, q * .35 - vec2(t * .016, t * .011)).r, web = f1 * .65 + f2 * .6, gl = 0.;
+  float w = smoothstep(.13, .25, h * 1.05 + b0 * .07) * (.55 + gust * .5); if (gust > .01) { vec2 wd = normalize(wind + .0001), wq = vec2(dot(q, wd), dot(q, vec2(-wd.y, wd.x))); w += smoothstep(.62, .85, n2(vec2(wq.x * .35 - t * 1.1, wq.y * 2.2))) * gust * .9; }
+  for (int i = 0; i < 9; i++) { vec3 r = rocks[i]; if (r.z <= 0.) continue; float k = distance(q, r.xy) - r.z * 1.02, pu = .16 + .13 * sin(t * 1.4 + r.x * 3.); w += smoothstep(.55, 0., k) * .8 + smoothstep(.12, 0., abs(k - pu - .16)) * .8 + smoothstep(.08, 0., abs(k - pu * 1.6 - .42)) * .4; }
+  for (int i = 0; i < 14; i++) { vec4 b = ships[i]; if (b.w <= 0.) continue; float z = lamps[i].w; vec2 r = (q - b.xy) / z; float k2 = dot(r, r); c += lamps[i].rgb * exp(-k2 * .9) * .1 * (.4 + b0 * 1.2); if (k2 > 22.) continue; float x = dot(r, vec2(cos(b.z), sin(b.z))), y = abs(dot(r, vec2(-sin(b.z), cos(b.z)))); float back = -x - .1; if (back > 0. && back < 4.2) { float fan = .1 + back * .22; w += (smoothstep(.1, 0., abs(y - fan)) * 1.2 + smoothstep(fan, 0., y) * .5) * (1. - back / 4.2) * b.w; } if (x > .3 && x < .9) w += smoothstep(.22, .05, y) * smoothstep(.9, .45, x) * .9 * b.w; w += smoothstep(.75, .3, k2) * .25; }
+  w = min(w, .95); float fo = clamp(smoothstep(.66 - w * .4, 1. - w * .38, web) * min(w * 1.6, 1.), 0., 1.) * (.55 + b0 * .75); c = mix(c, mix(vec3(.15, .215, .3), vec3(.62, .4, .35), day) * (.75 + a0 * .5) + vec3(1., .7, .36) * s * .5, min(fo, .92));
+  for (int i = 0; i < 3; i++) { vec3 b = bolts[i]; if (b.z <= 0.) continue; float k = distance(q, b.xy), close = 1.35 * b.z + .02; float rim = smoothstep(.05, 0., abs(k - 1.35)), run = smoothstep(.06, 0., abs(k - close)), a = atan(q.y - b.y, q.x - b.x), tk = step(.5, fract(a * 10. / 6.2832 - t * .5)); c += vec3(1.5, 1.1, 2.6) * (rim * (.5 + tk) + run * 1.2 + smoothstep(1.35, .3, k) * (.1 + .12 * sin(t * 22.)) * (1.4 - b.z)); }
+  float far = length(q * vec2(.9, 1.)); c = mix(c, mix(vec3(.026, .05, .095), vec3(.62, .3, .2), day), smoothstep(20., 90., far)); gl_FragColor = vec4(c, 1.);
+}`;
+const MIST = `uniform float t, amount, on, spot, day; uniform vec2 light, wind; varying vec3 w; ${HASH} void main(){ vec2 q = w.xz * .26 + wind * t * .7 + vec2(t * .035, w.y * 3.); float a = n2(q + n2(q * 2.) * .7) * .6 + n2(q * 2.7 - t * .06) * .28 + n2(q * 6.) * .12; float d = distance(w.xz, light); a = smoothstep(.34, .78, a) * amount * (1. - smoothstep(spot * 1.5, spot * .6, d) * on * .92); float isle = smoothstep(1.2, 2.6, length(w.xz)); vec3 c = mix(vec3(.13, .18, .27), vec3(.7, .5, .42), day) + vec3(1., .72, .4) * exp(-abs(d - spot) * 1.3) * .16 * on; gl_FragColor = vec4(c, a * isle * .5); }`;
+
+export function makeSea({ scene, foam, moon, small }) {
+  const arr = (n, C) => Array.from({ length: n }, () => new C());
+  const uni = { t: { value: 0 }, on: { value: 1 }, spot: { value: 1.8 }, day: { value: 0 }, rain: { value: 0 }, tall: { value: 1 }, gust: { value: 0 }, light: { value: new THREE.Vector2() }, wind: { value: new THREE.Vector2() }, rocks: { value: arr(9, THREE.Vector3) }, ships: { value: arr(14, THREE.Vector4) }, lamps: { value: arr(14, THREE.Vector4) }, ports: { value: arr(2, THREE.Vector4) }, bolts: { value: arr(3, THREE.Vector3) }, foam: { value: foam }, moon: { value: moon } };
+  const m = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VERT, fragmentShader: FRAG }), seg = small ? 160 : 240; scene.add(new THREE.Mesh(new THREE.PlaneGeometry(60, 60, seg, seg).rotateX(-Math.PI / 2), m));
+  const far = new THREE.Mesh(new THREE.RingGeometry(29, 170, 64, 8).rotateX(-Math.PI / 2), m); far.position.y = -.12; scene.add(far);
+  const fog = { t: uni.t, on: uni.on, spot: uni.spot, day: uni.day, light: uni.light, wind: uni.wind, amount: { value: 0 } }, fm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: fog, vertexShader: "varying vec3 w; void main(){ vec4 q = modelMatrix * vec4(position, 1.); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }", fragmentShader: MIST });
+  const layers = [.45, .85, 1.3].map((y) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(70, 60).rotateX(-Math.PI / 2), fm); o.position.y = y; o.renderOrder = 3; o.userData.noAO = true; scene.add(o); return o; });
+  return { uni, set fog(v) { fog.amount.value = v; for (const o of layers) o.visible = v > .01; }, get fog() { return fog.amount.value; } };
+}
