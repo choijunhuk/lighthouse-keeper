@@ -46,9 +46,14 @@ button:hover { background: #ebe7e8; }
   .keys { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; direction: rtl; } .keys button { direction: ltr; padding-inline: 8px; }
 }
 
-.night { background: #0b1624; } .night .hud, .night .foot { color: #eaf1f8; } .night .life { color: #ffd79a; }
-.night .keys button { background: #ffffff1f; color: #eaf1f8; } .night .keys button:hover { background: #ffffff33; } .night .keys .quiet { background: none; }
-@media (max-height: 480px) { /* 눕힌 폰 */
-  .hud { padding-top: 4px; } .foot { flex-direction: row; align-items: end; padding-bottom: 8px; } .tip { font-size: 15px; min-height: 0; max-width: 15em; }
-}
-.night .loading { color: #b8c7d8; }
+/* 밤바다 */
+.night { --head: "Song Myung", serif; background: #070d18; color: #eaf1fa; --soft: #b8c7d8; }
+.hud h1 { font: 400 27px/1 var(--head); color: #fff3d9; text-shadow: 0 2px 12px #000; } .num, .hud a, .tip { text-shadow: 0 1px 8px #000, 0 0 2px #000; } .num b { font-size: 20px; color: #fff3d9; }
+.life { display: flex; gap: 8px; } .life i { width: 20px; height: 22px; background: #ffffff2e; clip-path: path("M9 0v14H1l9-14zm2 3l8 11h-8zM0 16h20l-4 6H4z"); } .life .on { background: linear-gradient(#ffe6ac, #ffb14a); }
+.night .keys button { background: #0d1a2bd9; color: #eaf1fa; box-shadow: inset 0 0 0 1px #8fb4e066; } .night .keys button:hover { background: #1b3350; } .night .keys .quiet { background: none; box-shadow: none; } .night .keys .quiet:hover { background: #fff1; } :focus-visible { outline-color: #ffc870; }
+.btn, .btn:hover { background: linear-gradient(#ffe1a0, #e79a3a); color: #241404; font-weight: 700; font-size: 20px; padding: 15px 42px; border-radius: 6px; box-shadow: 0 0 46px #ffb04a70, inset 0 1px 0 #fff4d4; } .btn:hover { filter: brightness(1.08); }
+.night .over { background: radial-gradient(#070d18a8, #04070ef2); color: #eaf1fa; } .night .over p { color: #c3d2e4; } .over h2 { font: 400 clamp(40px, 6vw, 72px)/1.1 var(--head); letter-spacing: 0; color: #fff3d9; }
+.night .pop { color: #ffe2a0; font: 400 38px var(--head); text-shadow: 0 0 20px #ff9a30, 0 2px 4px #000; } .night .bad { color: #ff8fa0; text-shadow: 0 0 18px #c3122f, 0 2px 4px #000; font-size: 30px; }
+.title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 14px; padding: 0 var(--side) clamp(40px, 9vh, 90px); background: linear-gradient(0deg, #050a14e0, transparent 55%); transition: opacity .6s; text-shadow: 0 3px 26px #000; } .title.off { opacity: 0; pointer-events: none; } .title h2 { font: 400 clamp(76px, 13vw, 180px)/1 var(--head); color: #fff3d9; } .title p { font-size: clamp(18px, 1.900vw, 23px); line-height: 1.6; color: #d8e4f2; } .title .btn { margin-top: 10px; text-shadow: none; }
+.intro .hud, .intro .foot { visibility: hidden; } .loading { color: #b8c7d8; }
+@media (max-height: 480px) { .hud { padding-top: 4px; } .foot { flex-direction: row; align-items: end; padding-bottom: 8px; } .tip { font-size: 15px; min-height: 0; max-width: 15em; } .title h2 { font-size: 72px; } }
