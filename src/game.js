@@ -69,7 +69,7 @@ export async function start(root) {
   function begin() {
     for (const b of boats.values()) scene.remove(b); boats.clear(); land.forEach((o) => scene.remove(o)); land = []; fx.forEach((f) => scene.remove(f.o)); fx = [];
     s = create(Date.now() & 0x7fffffff, k.board.clientWidth < k.board.clientHeight); size();
-    aim.set(s.light.x, s.light.y); k.score(0); life();
+    aim.set(s.light.x, s.light.y); k.score(0); k.tip(""); tipAt = 0; life();
     uni.rocks.value.forEach((v, i) => { const r = s.rocks[i]; r ? v.set(r.x, r.y, r.r) : v.set(0, 0, 0); });
     for (const r of s.rocks) if (!r.isle) for (let i = 0; i < 3; i++) {
       const o = new THREE.Mesh(new THREE.IcosahedronGeometry(r.r * (i ? .5 : .92), 0), std(0x3c4450, { flatShading: true })), a = i * 2.3 + r.x; o.position.set(r.x + (i ? Math.cos(a) * r.r * .6 : 0), i ? .02 : .1, r.y + (i ? Math.sin(a) * r.r * .6 : 0)); o.rotation.set(a, a * 2, a * 3); o.scale.y = .9; scene.add(o); land.push(o);
@@ -107,7 +107,7 @@ export async function start(root) {
   // 조작: 폰에서는 손가락에 가리지 않게 불빛을 조금 위에 둔다
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), el = renderer.domElement;
   const point = (e) => {
-    const b = el.getBoundingClientRect(), up = e.pointerType === "touch" ? 46 : 0;
+    const b = el.getBoundingClientRect(), up = e.pointerType === "touch" ? 46 * Math.max(0, Math.min(1, (b.bottom - e.clientY) / 120)) : 0; // 아래 끝까지 닿도록 점점 줄인다
     ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - up - b.top) / b.height * 2), camera);
     if (ray.ray.intersectPlane(plane, hit)) aim.set(Math.max(-s.HX - 1, Math.min(s.HX + 1, hit.x)), Math.max(-s.HY - 1, Math.min(s.HY + 1, hit.z)));
   };

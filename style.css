@@ -51,3 +51,4 @@ button:hover { background: #ebe7e8; }
 @media (max-height: 480px) { /* 눕힌 폰 */
   .hud { padding-top: 4px; } .foot { flex-direction: row; align-items: end; padding-bottom: 8px; } .tip { font-size: 15px; min-height: 0; max-width: 15em; }
 }
+.night .loading { color: #b8c7d8; }

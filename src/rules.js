@@ -57,9 +57,12 @@ export function tick(s, dt) {
         log.push({ t: "home", x: b.x, y: b.y, id: b.id, n: s.chain, color: b.color });
       } else if (!b.turned) { b.a += Math.PI; b.turned = true; log.push({ t: "wrong", x: b.x, y: b.y }); } // 다른 항구에서는 돌려보낸다
     } else b.turned = false;
+  }
+  for (const b of s.ships) { // 항구에 들어간 배는 이미 안전하다
     if (gone.has(b)) continue;
-    if (s.rocks.some((r) => dist(r.x, r.y, b.x, b.y) < r.r + .28)) wreck(b, "rock");
-    for (const o of s.ships) if (o !== b && !gone.has(o) && dist(o.x, o.y, b.x, b.y) < .62 && !(o.lit && b.lit)) { wreck(b, "crash"); s.lives++; wreck(o, "crash"); } // 둘이 부딪혀도 한 번으로 센다
+    if (s.rocks.some((r) => dist(r.x, r.y, b.x, b.y) < r.r + .28)) { wreck(b, "rock"); continue; }
+    const hit = s.ships.filter((o) => o !== b && !gone.has(o) && dist(o.x, o.y, b.x, b.y) < .62 && !(o.lit && b.lit));
+    if (hit.length) { wreck(b, "crash"); s.lives += hit.length; for (const o of hit) wreck(o, "crash"); continue; } // 여럿이 부딪혀도 한 번으로 센다
     if (b.age > 3 && (Math.abs(b.x) > s.HX + 1.2 || Math.abs(b.y) > s.HY + 1.2)) { gone.add(b); log.push({ t: "lost", id: b.id }); s.chain = 0; }
   }
   // 함께 이끄는 배끼리는 살짝 밀어내서 겹치지 않게 한다

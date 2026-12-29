@@ -20,3 +20,17 @@ for (const tall of [false, true]) test(`${tall ? "세로" : "가로"} 화면: �
   const [idle, novice, good] = [null, SKILL["서툰 손"], SKILL["능숙"]].map((k) => time(tall, k));
   assert.ok(novice > idle * 1.4 && good > novice * 1.3, `${idle} / ${novice} / ${good}`);
 });
+test("항구에 들어간 배는 같은 순간에 부딪히지 않는다", () => {
+  for (const flip of [false, true]) {
+    const s = create(3), p = s.ports[0], ship = (id, x) => ({ id, x, y: p.y, a: 0, v: 0, color: 0, lit: false, age: 1 });
+    s.next = 99; s.ships = [ship(1, p.x + 1.3), ship(2, p.x + 1.6)]; if (flip) s.ships.reverse();
+    const log = tick(s, 1 / 60);
+    assert.deepEqual(log.map((l) => [l.t, l.id]), [["home", 1]]); assert.equal(s.lives, 3); assert.equal(s.ships.length, 1);
+  }
+});
+test("사고 한 번에 기회가 하나씩 준다", () => {
+  const lose = (ships, rocks = []) => { const s = create(3); s.next = 99; s.rocks = rocks; s.ships = ships.map(([x, y], id) => ({ id, x, y, a: 0, v: 0, color: 0, lit: false, age: 1 })); tick(s, 1 / 60); return [3 - s.lives, s.ships.length]; };
+  assert.deepEqual(lose([[5, 5], [5.5, 5]]), [1, 0]); // 두 척
+  assert.deepEqual(lose([[5, 5], [5.5, 5], [5, 5.5]]), [1, 0]); // 세 척
+  assert.deepEqual(lose([[5, 5], [5.5, 5]], [{ x: 4.5, y: 5, r: .5 }]), [1, 1]); // 바위에 부딪힌 배는 옆 배를 끌고 가지 않는다
+});
