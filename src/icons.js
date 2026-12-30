@@ -10,3 +10,4 @@ export const GIFT = {
 };
 export const SHIP = I(`<path d="M11 3v11H4zM13 6l6 8h-6zM3 16h18l-3 5H6z" ${F}/>`);
 export const SKY = { calm: "잔잔한 밤", wind: "바람", fog: "안개", bolt: "벼락", storm: "폭풍" };
+export const FLASH = I(`<circle cx="12" cy="12" r="3.6" ${F}/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100"/>`);

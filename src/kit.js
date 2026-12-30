@@ -46,8 +46,9 @@ export function kit(root, id, name, track, { label = name } = {}) {
     /** 매 장면마다 fn(움직임용 dt, 시각, 실제로 흐른 시간). hand(1/30)을 부르면 손으로 한 장면씩 넘긴다(녹화와 시험용) */
     loop(fn) {
       let own = 0, byHand = false; k.hand = (dt) => { byHand = true; own += dt; fn(dt, own, dt); };
-      const go = (t) => { if (!alive) return; raf = requestAnimationFrame(go); const real = Math.max(0, t - last) / 1000; last = t; if (document.hidden || byHand) return; own = t / 1000; fn(Math.min(real, .05), own, Math.min(real, .4)); }; // 첫 장면의 시각은 기준보다 앞설 수 있다
-      last = performance.now(); raf = requestAnimationFrame(go);
+      const go = (t) => { raf = 0; if (!alive || document.hidden || !inView) return; raf = requestAnimationFrame(go); const real = Math.max(0, t - last) / 1000; last = t; if (byHand) return; own = t / 1000; fn(Math.min(real, .05), own, Math.min(real, .4)); }; // 첫 장면의 시각은 기준보다 앞설 수 있다
+      const wake = () => { if (alive && !raf && !document.hidden && inView) { last = performance.now(); raf = requestAnimationFrame(go); } }; let inView = true; // 탭이 숨거나 화면 밖으로 나가면 그리기를 멈춘다
+      const see = new IntersectionObserver((l) => { inView = l.at(-1).isIntersecting; wake(); }); see.observe(root); off.push(() => see.disconnect()); k.listen(document, "visibilitychange", wake); wake();
     },
     stop() { alive = false; cancelAnimationFrame(raf); off.forEach((f) => f()); sound.stop(); root.replaceChildren(); },
   };

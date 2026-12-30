@@ -7,6 +7,8 @@ export function random(seed) { // 같은 씨앗이면 같은 판
 
 export const LIVES = 3, NIGHTS = 7, SPOT = 1.8, STRIKE = 1.35, FUSE = 3.2;
 export const LONG = [0, 36, 42, 46, 50, 54, 58, 62]; // 밤마다 배가 들어오는 시간(초)
+/** 섬광. 잠깐 모든 배가 느려지고 불빛 쪽으로 돈다. last 이어지는 시간, wait 다시 차는 시간(초) */
+export const FLARE = { last: 2.4, slow: .4, turn: 1.3, wait: 28 };
 /** 배의 종류. v 빠르기, turn 도는 빠르기, r 크기, pay 점수 */
 export const SHIPS = {
   sail: { v: 1, turn: 2.3, r: .31, pay: 10 },
@@ -21,8 +23,27 @@ const count = (s, gift) => s.gifts.filter((g) => g === gift).length;
 
 export const reach = (s) => SPOT * (1 + .16 * count(s, "wide")) * (s.weather === "fog" ? .86 : 1); // 불빛의 반지름
 export const chainTime = (s) => count(s, "bell") ? 5 : 3;
+const shown = (s, b) => b.lit || s.burst > 0; // 섬광은 모든 배를 비춘다. 비춘 배끼리는 부딪히지 않고 살짝 비켜난다
 /** 배가 실제로 움직이는 속도. 순풍과 바람까지 더한다. 화면의 예고도 이 값을 쓴다 */
-export const pace = (s, b) => { const v = b.v * (b.lit && count(s, "swift") ? 1.35 : 1); return [Math.cos(b.a) * v + s.wind[0], Math.sin(b.a) * v + s.wind[1]]; };
+export const pace = (s, b, burst = s.burst) => { const v = b.v * (b.lit && count(s, "swift") ? 1.35 : 1), k = burst > 0 ? FLARE.slow : 1; return [(Math.cos(b.a) * v + s.wind[0]) * k, (Math.sin(b.a) * v + s.wind[1]) * k]; };
+/** 배 한 척을 dt초만큼 돌리고 보낸다. 실제 움직임과 화면의 항로 예고가 이 함수를 함께 쓴다 */
+function sail(s, b, dt, R, burst) {
+  const far = dist(b.x, b.y, s.light.x, s.light.y); b.lit = far < R;
+  if ((b.lit || burst > 0) && far > .12) {
+    let d = Math.atan2(s.light.y - b.y, s.light.x - b.x) - b.a; d = Math.atan2(Math.sin(d), Math.cos(d));
+    b.a += Math.sign(d) * Math.min(Math.abs(d), SHIPS[b.type].turn * Math.max(b.lit ? 1 + .3 * count(s, "strong") : 0, burst > 0 ? FLARE.turn : 0) * dt);
+  }
+  const [vx, vy] = pace(s, b, burst); b.x += vx * dt; b.y += vy * dt;
+}
+const docked = (s, b) => s.ports.find((p) => dist(p.x, p.y, b.x, b.y) < 1.35), aground = (s, b) => s.rocks.find((q) => dist(q.x, q.y, b.x, b.y) < q.r + SHIPS[b.type].r - .03);
+/** 불빛을 그대로 두면 배가 지나갈 길. 바위나 항구에 닿으면 거기서 끝난다 */
+export function course(s, b, sec = 4, dt = 1 / 20) {
+  const c = { ...b }, R = reach(s), at = []; let end = "";
+  for (let t = 0; t < sec - 1e-9 && !end; t += dt) { sail(s, c, dt, R, s.burst - t); at.push([c.x, c.y]); const p = docked(s, c); end = p ? c.type !== "ghost" && p.color === c.color ? "home" : c.type === "ghost" ? "ghost" : "wrong" : aground(s, c) ? "rock" : ""; }
+  return { at, end, dt };
+}
+/** 섬광을 터뜨린다. 덜 찼으면 아무 일도 없다 */
+export function flare(s) { if (s.over || s.phase !== "night" || s.cool > 0) return false; s.burst = FLARE.last; s.cool = FLARE.wait; return true; }
 /** 화면이 돌아가면 바다도 함께 뒤집는다. x와 y를 맞바꾸는 거울상이라 배들의 형편은 그대로다 */
 export function flip(s) {
   s.tall = !s.tall; [s.HX, s.HY] = [s.HY, s.HX]; s.wind = [s.wind[1], s.wind[0]]; for (const p of [...s.ports, ...s.rocks, ...s.ships, ...s.bolts, s.light]) [p.x, p.y] = [p.y, p.x]; for (const b of s.ships) b.a = Math.PI / 2 - b.a;
@@ -36,7 +57,7 @@ export function create(seed, tall = false) {
     const p = { x: (rnd() * 2 - 1) * (HX - 1.8), y: (rnd() * 2 - 1) * (HY - 1.6), r: .45 + rnd() * .4 };
     if (rocks.every((o) => dist(p.x, p.y, o.x, o.y) > 2.9 + o.r) && ports.every((o) => dist(p.x, p.y, o.x, o.y) > 3.4)) rocks.push(p);
   }
-  const s = { rnd, HX, HY, tall, ports, rocks, ships: [], bolts: [], gifts: [], t: 0, night: 0, clock: 0, next: 1, id: 1, lives: LIVES, score: 0, saved: 0, chain: 0, chainT: -9, best: 0, phase: "night", weather: "calm", wind: [0, 0], buoy: false, over: false, won: false, light: { x: tall ? 3 : 0, y: tall ? 0 : 3.6 } };
+  const s = { rnd, HX, HY, tall, ports, rocks, ships: [], bolts: [], gifts: [], t: 0, night: 0, clock: 0, next: 1, id: 1, lives: LIVES, score: 0, saved: 0, chain: 0, chainT: -9, best: 0, phase: "night", weather: "calm", wind: [0, 0], burst: 0, cool: 0, buoy: false, over: false, won: false, light: { x: tall ? 3 : 0, y: tall ? 0 : 3.6 } };
   s.plan = forecast(s); night(s, 1); return s;
 }
 /** 이레 밤의 날씨. 첫 밤은 잔잔하고, 세 날씨를 하나씩 만난 뒤에 섞인다 */
@@ -46,7 +67,7 @@ function forecast(s) {
   return ["", "calm", a, b, c, five, five === "fog" ? "bolt" : "fog", "storm"];
 }
 function night(s, n) {
-  s.night = n; s.clock = 0; s.phase = "night"; s.weather = s.plan[n]; s.next = 1; s.zap = 6; s.bolts = []; s.offer = null; s.buoy = count(s, "buoy") > 0;
+  s.night = n; s.clock = 0; s.phase = "night"; s.weather = s.plan[n]; s.next = 1; s.zap = 6; s.burst = s.cool = 0; s.bolts = []; s.offer = null; s.buoy = count(s, "buoy") > 0;
   const a = s.rnd() * 6.283, w = s.weather === "wind" ? .2 : s.weather === "storm" ? .14 : 0; s.wind = [Math.cos(a) * w, Math.sin(a) * w];
 }
 function dawn(s) {
@@ -88,15 +109,7 @@ export function tick(s, dt) {
   if (s.over || s.phase !== "night" || dt <= 0) return log; // 멈춘 동안에는 밀어내기도 부딪히기도 없다
   s.t += dt; s.clock += dt; const more = s.lesson || s.clock < LONG[s.night];
   if (more && !s.lesson && (s.next -= dt) <= 0) { spawn(s); s.next = Math.max(2.3, 8.2 - wave(s) * .5) * (.8 + s.rnd() * .4); }
-  const R = reach(s), strong = 1 + .3 * count(s, "strong");
-  for (const b of s.ships) {
-    b.age += dt; const far = dist(b.x, b.y, s.light.x, s.light.y); b.lit = far < R;
-    if (b.lit && far > .12) {
-      let d = Math.atan2(s.light.y - b.y, s.light.x - b.x) - b.a; d = Math.atan2(Math.sin(d), Math.cos(d));
-      b.a += Math.sign(d) * Math.min(Math.abs(d), SHIPS[b.type].turn * strong * dt);
-    }
-    const [vx, vy] = pace(s, b); b.x += vx * dt; b.y += vy * dt;
-  }
+  const R = reach(s); for (const b of s.ships) { b.age += dt; sail(s, b, dt, R, s.burst); } s.burst = Math.max(0, s.burst - dt); s.cool = Math.max(0, s.cool - dt);
   thunder(s, dt, log, more);
   const gone = new Set(), lose = (n = 1) => { if (!s.lesson) s.lives -= n; s.chain = 0; };
   const sink = (b, why) => { gone.add(b); log.push({ t: "wreck", x: b.x, y: b.y, id: b.id, why, type: b.type }); };
@@ -104,7 +117,7 @@ export function tick(s, dt) {
 
   // 1. 항구. 들어간 배는 이미 안전하다
   for (const b of s.ships) {
-    const port = s.ports.find((p) => dist(p.x, p.y, b.x, b.y) < 1.35);
+    const port = docked(s, b);
     if (!port) { b.turned = false; continue; }
     if (b.type === "ghost") { sink(b, "ghost"); lose(); }
     else if (port.color === b.color) {
@@ -118,13 +131,13 @@ export function tick(s, dt) {
   // 3. 바위를 먼저 모두 본 다음에 배끼리 본다. 그래야 배의 순서가 결과를 바꾸지 않는다
   for (const b of s.ships) {
     if (gone.has(b)) continue;
-    const r = s.rocks.find((q) => dist(q.x, q.y, b.x, b.y) < q.r + SHIPS[b.type].r - .03); if (!r) continue;
+    const r = aground(s, b); if (!r) continue;
     if (b.type === "ghost") { sink(b, "rock"); banish(b); }
     else if (s.buoy) { s.buoy = false; b.a = Math.atan2(b.y - r.y, b.x - r.x); const d = r.r + SHIPS[b.type].r + .05; b.x = r.x + Math.cos(b.a) * d; b.y = r.y + Math.sin(b.a) * d; log.push({ t: "buoy", x: b.x, y: b.y, id: b.id }); }
     else { sink(b, "rock"); lose(); }
   }
   // 4. 부딪힌 배들을 한 무리로 묶고, 무리마다 기회를 하나씩 잃는다
-  const alive = s.ships.filter((b) => !gone.has(b)), touch = (a, b) => !(a.lit && b.lit) && dist(a.x, a.y, b.x, b.y) < SHIPS[a.type].r + SHIPS[b.type].r;
+  const alive = s.ships.filter((b) => !gone.has(b)), touch = (a, b) => !(shown(s, a) && shown(s, b)) && dist(a.x, a.y, b.x, b.y) < SHIPS[a.type].r + SHIPS[b.type].r;
   for (const b of alive) {
     if (gone.has(b)) continue;
     const pack = [b]; for (let i = 0; i < pack.length; i++) for (const o of alive) if (!pack.includes(o) && touch(pack[i], o)) pack.push(o);
@@ -134,7 +147,7 @@ export function tick(s, dt) {
   for (const b of alive) if (!gone.has(b) && b.age > 3 && (Math.abs(b.x) > s.HX + 1.2 || Math.abs(b.y) > s.HY + 1.2)) { gone.add(b); log.push({ t: "lost", id: b.id, type: b.type }); if (b.type !== "ghost") s.chain = 0; }
   if (gone.size) s.ships = s.ships.filter((b) => !gone.has(b));
   // 6. 함께 이끄는 배끼리는 살짝 밀어내서 겹치지 않게 한다. 사라진 배는 끼지 않는다
-  for (const b of s.ships) for (const o of s.ships) if (b.id < o.id && b.lit && o.lit) {
+  for (const b of s.ships) for (const o of s.ships) if (b.id < o.id && shown(s, b) && shown(s, o)) {
     let dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy); const room = (SHIPS[b.type].r + SHIPS[o.type].r) * 1.35; if (d >= room) continue;
     if (d < .001) { dx = 1; dy = 0; d = 1; } const p = (room - Math.min(d, room)) / 2 / d; b.x += dx * p; b.y += dy * p; o.x -= dx * p; o.y -= dy * p;
   }

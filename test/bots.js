@@ -1,5 +1,5 @@
 // 난이도를 재는 봇. 가장 급한 배를 골라 바위를 피하는 방향으로 불빛을 비춘다.
-import { create, tick, choose, random, reach, STRIKE } from "../src/rules.js";
+import { create, tick, choose, random, reach, flare, course, FLARE, STRIKE } from "../src/rules.js";
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function danger(s, b) { // 몇 초 뒤에 부딪히나
   const at = (o, t) => ({ x: o.x + (Math.cos(o.a) * o.v + s.wind[0]) * t, y: o.y + (Math.sin(o.a) * o.v + s.wind[1]) * t });
@@ -27,13 +27,17 @@ export function urgent(s, cur, target) {
   return seen.sort((a, b) => a[0] - b[0])[0]?.[1];
 }
 export const gift = (s) => Math.max(0, s.offer.findIndex((g) => g === "repair"));
+/** 두 척이 떨어진 곳에서 한꺼번에 위험하면 섬광을 쓴다 */
+export const pinch = (s, within) => { const list = s.ships.filter((b) => b.type !== "ghost" && Math.abs(b.x) < s.HX && Math.abs(b.y) < s.HY && danger(s, b) < within); return list.some((a) => list.some((b) => dist(a, b) > reach(s) * 1.5)); };
+/** 섬광을 쓰면 바위로 가는 배가 줄어드는가 */
+const helps = (s) => { const n = (burst) => s.ships.filter((b) => b.type !== "ghost" && course(Object.assign({ ...s }, { burst }), b, 5, .1).end === "rock").length; return n(FLARE.last) < n(0); };
 /** react: 다시 생각하는 간격(초), err: 손 떨림, speed: 불빛 속도. skill이 없으면 가만히 있는다 */
 export const SKILL = { "가만히": null, "서툰 손": { react: 1.2, err: 1, speed: 12 }, "보통": { react: .6, err: .5, speed: 18 }, "능숙": { react: .25, err: .1, speed: 30 } };
-export function play(seed, tall, skill) {
-  const s = create(seed, tall), rnd = random(seed ^ 0x5bd1e995), cur = { ...s.light }; let target = null, wait = 0, to = null, n = 0;
+export function play(seed, tall, skill, dark = false) {
+  const s = Object.assign(create(seed, tall), { dark }), rnd = random(seed ^ 0x5bd1e995), cur = { ...s.light }; let target = null, wait = 0, to = null, n = 0;
   while (!s.over && s.t < 900) {
     if (s.phase === "dawn") { choose(s, gift(s)); continue; }
-    if (skill && (wait -= 1 / 30) <= 0) { wait = skill.react; target = urgent(s, cur, target)?.id; }
+    if (skill && (wait -= 1 / 30) <= 0) { wait = skill.react; target = urgent(s, cur, target)?.id; if (!s.dark && s.cool <= 0 && pinch(s, 1.8) && helps(s)) flare(s); }
     const b = s.ships.find((o) => o.id === target);
     if (b && skill) { if (n++ % 4 === 0 || !to) to = aim(s, b); const q = { ...to }; q.x += (rnd() - .5) * skill.err; q.y += (rnd() - .5) * skill.err; const d = dist(q, cur), m = Math.min(d, skill.speed / 30); if (d > .01) { cur.x += (q.x - cur.x) / d * m; cur.y += (q.y - cur.y) / d * m; } }
     s.light = { ...cur }; tick(s, 1 / 30);

@@ -102,3 +102,21 @@ test("화면을 돌려도 배들의 형편은 그대로이고, 두 번 돌리면
   const make = () => { const s = R.create(9); s.light = { x: 4, y: 3 }; s.weather = "wind"; s.wind = [.1, .2]; for (let i = 0; i < 400; i++) R.tick(s, 1 / 30); return s; }, a = make(), b = make(); assert.ok(a.ships.length); R.flip(b); assert.deepEqual([b.tall, b.HX, b.HY], [true, a.HY, a.HX]);
   for (let i = 0; i < 90; i++) { a.next = b.next = 9; R.tick(a, 1 / 30); R.tick(b, 1 / 30); } assert.equal(a.lives, b.lives); a.ships.forEach((q, i) => assert.ok(Math.abs(q.x - b.ships[i].y) < 1e-6 && Math.abs(q.y - b.ships[i].x) < 1e-6));
 });
+
+// ---------- 항로 예고와 섬광 ----------
+test("항로 예고는 배가 실제로 지나가는 길과 같다", () => {
+  for (const type of ["sail", "cargo", "fast", "ghost"]) for (const burst of [0, 1]) for (const gifts of [[], ["swift", "strong"]]) {
+    const s = sea([ship(1, 5, 5, { type, v: 1, a: 2.4 })], { gifts, wind: [.1, .05], light: { x: 5.9, y: 5.6 }, burst }), { at, dt } = R.course(s, s.ships[0], 3); assert.equal(at.length, 60);
+    for (const [x, y] of at) { R.tick(s, dt); assert.ok(Math.hypot(s.ships[0].x - x, s.ships[0].y - y) < 1e-9, type); }
+  }
+});
+test("항로 예고는 바위와 항구에서 끝나고, 배를 움직이지 않는다", () => {
+  const s = sea([ship(1, 5, 5, { v: 1 })], { rocks: [{ x: 7, y: 5, r: .5 }] }), c = R.course(s, s.ships[0]); assert.equal(c.end, "rock"); assert.equal(s.ships[0].x, 5); run(s, c.at.length * c.dt + .05, c.dt); assert.equal(s.lives, 2);
+  const q = sea([]), p = q.ports[0]; for (const [more, end] of [[{}, "home"], [{ color: 1 }, "wrong"], [{ type: "ghost" }, "ghost"]]) assert.equal(R.course(q, ship(1, p.x + 2.4, p.y, { v: 1, a: Math.PI, ...more })).end, end);
+});
+test("섬광: 모든 배가 느려지고 불빛 쪽으로 돌며, 다시 찰 때까지 쓸 수 없다", () => {
+  const s = sea([ship(1, 5, 5, { v: 1 }), ship(2, -5, -5, { v: 1 })], { light: { x: 0, y: 0 } }); assert.ok(R.flare(s)); assert.ok(!R.flare(s)); run(s, 1); const [a, b] = s.ships;
+  assert.ok(a.a !== 0 && b.a > 0 && Math.hypot(a.x - 5, a.y - 5) < .5); run(s, R.FLARE.last); assert.equal(s.burst, 0); assert.ok(!R.flare(s)); s.ships = []; run(s, R.FLARE.wait); assert.ok(R.flare(s));
+  const q = sea([ship(1, 5, 5), ship(2, 5.4, 5)]); R.flare(q); run(q, .5); assert.equal(q.lives, 3); assert.ok(q.ships[1].x - q.ships[0].x >= .62);
+});
+test("밤이 바뀌면 섬광이 다시 차 있다", () => { const s = sea([], { clock: 99, cool: 20 }); R.tick(s, .01); assert.ok(!R.flare(s)); R.choose(s, 0); assert.ok(R.flare(s)); });
