@@ -7,8 +7,12 @@ export function random(seed) { // 같은 씨앗이면 같은 판
 
 export const LIVES = 3, NIGHTS = 7, SPOT = 1.8, STRIKE = 1.35, FUSE = 3.2;
 export const LONG = [0, 36, 42, 46, 50, 54, 58, 62]; // 밤마다 배가 들어오는 시간(초)
-/** 섬광. 잠깐 모든 배가 느려지고 불빛 쪽으로 돈다. last 이어지는 시간, wait 다시 차는 시간(초) */
-export const FLARE = { last: 2.4, slow: .4, turn: 1.3, wait: 28 };
+/** 섬광. 잠깐 모든 배가 거의 멈춘다. 그 사이에 불빛을 옮겨 한 척씩 뱃머리를 돌린다. last 이어지는 시간, slow 배의 빠르기, wait 다시 차는 시간(초) */
+export const FLARE = { last: 3.5, slow: .15, wait: 28 };
+/** 잔광. 불빛이 떠나도 배는 마지막으로 이끌던 쪽으로 이어 돈다. last 가장 길게 남는 시간, fill 가득 차는 데 걸리는 시간(초), still 이보다 빨리 지나가는 불빛은 새겨지지 않는다 */
+export const EMBER = { last: 2, fill: .3, still: 7 };
+/** 배가 들어오는 간격(초). 첫 밤의 first에서 밤마다 less씩 줄고 floor보다는 짧아지지 않는다 */
+export const FLOW = { first: 8, less: .55, floor: 2.2 };
 /** 배의 종류. v 빠르기, turn 도는 빠르기, r 크기, pay 점수 */
 export const SHIPS = {
   sail: { v: 1, turn: 2.3, r: .31, pay: 10 },
@@ -27,12 +31,12 @@ const shown = (s, b) => b.lit || s.burst > 0; // 섬광은 모든 배를 비춘�
 /** 배가 실제로 움직이는 속도. 순풍과 바람까지 더한다. 화면의 예고도 이 값을 쓴다 */
 export const pace = (s, b, burst = s.burst) => { const v = b.v * (b.lit && count(s, "swift") ? 1.35 : 1), k = burst > 0 ? FLARE.slow : 1; return [(Math.cos(b.a) * v + s.wind[0]) * k, (Math.sin(b.a) * v + s.wind[1]) * k]; };
 /** 배 한 척을 dt초만큼 돌리고 보낸다. 실제 움직임과 화면의 항로 예고가 이 함수를 함께 쓴다 */
-function sail(s, b, dt, R, burst) {
-  const far = dist(b.x, b.y, s.light.x, s.light.y); b.lit = far < R;
-  if ((b.lit || burst > 0) && far > .12) {
-    let d = Math.atan2(s.light.y - b.y, s.light.x - b.x) - b.a; d = Math.atan2(Math.sin(d), Math.cos(d));
-    b.a += Math.sign(d) * Math.min(Math.abs(d), SHIPS[b.type].turn * Math.max(b.lit ? 1 + .3 * count(s, "strong") : 0, burst > 0 ? FLARE.turn : 0) * dt);
-  }
+function sail(s, b, dt, R, burst, still = true) {
+  const far = dist(b.x, b.y, s.light.x, s.light.y), to = Math.atan2(s.light.y - b.y, s.light.x - b.x), strong = 1 + .3 * count(s, "strong"); b.lit = far < R;
+  const turn = (goal, k) => { const d = Math.atan2(Math.sin(goal - b.a), Math.cos(goal - b.a)); b.a += Math.sign(d) * Math.min(Math.abs(d), SHIPS[b.type].turn * k * dt); };
+  if (b.lit && still) { b.ember = Math.min(EMBER.last, (b.ember ?? 0) + dt * EMBER.last / EMBER.fill); if (far > .3) b.to = to; else b.to ??= b.a; }
+  if (b.lit) { if (far > .12) turn(to, strong); }
+  else if (b.ember > 0) { turn(b.to, strong); b.ember = Math.max(0, b.ember - dt); }
   const [vx, vy] = pace(s, b, burst); b.x += vx * dt; b.y += vy * dt;
 }
 const docked = (s, b) => s.ports.find((p) => dist(p.x, p.y, b.x, b.y) < 1.35), aground = (s, b) => s.rocks.find((q) => dist(q.x, q.y, b.x, b.y) < q.r + SHIPS[b.type].r - .03);
@@ -46,7 +50,7 @@ export function course(s, b, sec = 4, dt = 1 / 20) {
 export function flare(s) { if (s.over || s.phase !== "night" || s.cool > 0) return false; s.burst = FLARE.last; s.cool = FLARE.wait; return true; }
 /** 화면이 돌아가면 바다도 함께 뒤집는다. x와 y를 맞바꾸는 거울상이라 배들의 형편은 그대로다 */
 export function flip(s) {
-  s.tall = !s.tall; [s.HX, s.HY] = [s.HY, s.HX]; s.wind = [s.wind[1], s.wind[0]]; for (const p of [...s.ports, ...s.rocks, ...s.ships, ...s.bolts, s.light]) [p.x, p.y] = [p.y, p.x]; for (const b of s.ships) b.a = Math.PI / 2 - b.a;
+  s.tall = !s.tall; [s.HX, s.HY] = [s.HY, s.HX]; s.wind = [s.wind[1], s.wind[0]]; for (const p of [...s.ports, ...s.rocks, ...s.ships, ...s.bolts, s.light]) [p.x, p.y] = [p.y, p.x]; for (const b of s.ships) { b.a = Math.PI / 2 - b.a; if (b.to !== undefined) b.to = Math.PI / 2 - b.to; } if (s.was) s.was = { x: s.was.y, y: s.was.x };
 }
 
 export function create(seed, tall = false) {
@@ -108,8 +112,8 @@ export function tick(s, dt) {
   const log = [];
   if (s.over || s.phase !== "night" || dt <= 0) return log; // 멈춘 동안에는 밀어내기도 부딪히기도 없다
   s.t += dt; s.clock += dt; const more = s.lesson || s.clock < LONG[s.night];
-  if (more && !s.lesson && (s.next -= dt) <= 0) { spawn(s); s.next = Math.max(2.3, 8.2 - wave(s) * .5) * (.8 + s.rnd() * .4); }
-  const R = reach(s); for (const b of s.ships) { b.age += dt; sail(s, b, dt, R, s.burst); } s.burst = Math.max(0, s.burst - dt); s.cool = Math.max(0, s.cool - dt);
+  if (more && !s.lesson && (s.next -= dt) <= 0) { spawn(s); s.next = Math.max(FLOW.floor, FLOW.first - wave(s) * FLOW.less) * (.8 + s.rnd() * .4); }
+  const R = reach(s), was = s.was ?? s.light, still = dist(was.x, was.y, s.light.x, s.light.y) <= EMBER.still * dt; s.was = { x: s.light.x, y: s.light.y }; for (const b of s.ships) { b.age += dt; sail(s, b, dt, R, s.burst, still); } s.burst = Math.max(0, s.burst - dt); s.cool = Math.max(0, s.cool - dt);
   thunder(s, dt, log, more);
   const gone = new Set(), lose = (n = 1) => { if (!s.lesson) s.lives -= n; s.chain = 0; };
   const sink = (b, why) => { gone.add(b); log.push({ t: "wreck", x: b.x, y: b.y, id: b.id, why, type: b.type }); };
@@ -123,7 +127,7 @@ export function tick(s, dt) {
     else if (port.color === b.color) {
       s.chain = s.t - s.chainT < chainTime(s) ? s.chain + 1 : 1; s.chainT = s.t; s.saved++; s.best = Math.max(s.best, s.chain); const pay = SHIPS[b.type].pay * s.chain; s.score += pay; gone.add(b);
       log.push({ t: "home", x: b.x, y: b.y, id: b.id, n: s.chain, pay, color: b.color });
-    } else if (!b.turned) { b.a += Math.PI; b.turned = true; log.push({ t: "wrong", x: b.x, y: b.y }); } // 다른 항구에서는 돌려보낸다
+    } else if (!b.turned) { b.a += Math.PI; b.ember = 0; b.turned = true; log.push({ t: "wrong", x: b.x, y: b.y }); } // 다른 항구에서는 돌려보낸다
   }
   // 2. 벼락
   for (const z of s.bolts) if (z.t <= 0) { const hit = s.ships.filter((b) => !gone.has(b) && dist(b.x, b.y, z.x, z.y) < STRIKE); hit.forEach((b) => { sink(b, "bolt"); if (b.type === "ghost") banish(b); }); if (hit.some((b) => b.type !== "ghost")) lose(); }
@@ -133,7 +137,7 @@ export function tick(s, dt) {
     if (gone.has(b)) continue;
     const r = aground(s, b); if (!r) continue;
     if (b.type === "ghost") { sink(b, "rock"); banish(b); }
-    else if (s.buoy) { s.buoy = false; b.a = Math.atan2(b.y - r.y, b.x - r.x); const d = r.r + SHIPS[b.type].r + .05; b.x = r.x + Math.cos(b.a) * d; b.y = r.y + Math.sin(b.a) * d; log.push({ t: "buoy", x: b.x, y: b.y, id: b.id }); }
+    else if (s.buoy) { s.buoy = false; b.ember = 0; b.a = Math.atan2(b.y - r.y, b.x - r.x); const d = r.r + SHIPS[b.type].r + .05; b.x = r.x + Math.cos(b.a) * d; b.y = r.y + Math.sin(b.a) * d; log.push({ t: "buoy", x: b.x, y: b.y, id: b.id }); }
     else { sink(b, "rock"); lose(); }
   }
   // 4. 부딪힌 배들을 한 무리로 묶고, 무리마다 기회를 하나씩 잃는다

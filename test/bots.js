@@ -2,7 +2,7 @@
 import { create, tick, choose, random, reach, flare, course, FLARE, STRIKE } from "../src/rules.js";
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function danger(s, b) { // 몇 초 뒤에 부딪히나
-  const at = (o, t) => ({ x: o.x + (Math.cos(o.a) * o.v + s.wind[0]) * t, y: o.y + (Math.sin(o.a) * o.v + s.wind[1]) * t });
+  const way = (o) => (o.ember > .3 && !o.lit ? o.to : o.a), at = (o, t) => ({ x: o.x + (Math.cos(way(o)) * o.v + s.wind[0]) * t, y: o.y + (Math.sin(way(o)) * o.v + s.wind[1]) * t });
   for (let t = 0; t < 5; t += .2) {
     const p = at(b, t);
     if (b.type === "ghost") { if (s.ports.some((q) => dist(q, p) < 1.6)) return t; if (s.ships.some((o) => o !== b && dist(at(o, t), p) < .8)) return t; continue; }
@@ -33,15 +33,17 @@ export const pinch = (s, within) => { const list = s.ships.filter((b) => b.type 
 const helps = (s) => { const n = (burst) => s.ships.filter((b) => b.type !== "ghost" && course(Object.assign({ ...s }, { burst }), b, 5, .1).end === "rock").length; return n(FLARE.last) < n(0); };
 /** react: 다시 생각하는 간격(초), err: 손 떨림, speed: 불빛 속도. skill이 없으면 가만히 있는다 */
 export const SKILL = { "가만히": null, "서툰 손": { react: 1.2, err: 1, speed: 12 }, "보통": { react: .6, err: .5, speed: 18 }, "능숙": { react: .25, err: .1, speed: 30 } };
-export function play(seed, tall, skill, dark = false) {
-  const s = Object.assign(create(seed, tall), { dark }), rnd = random(seed ^ 0x5bd1e995), cur = { ...s.light }; let target = null, wait = 0, to = null, n = 0;
-  while (!s.over && s.t < 900) {
-    if (s.phase === "dawn") { choose(s, gift(s)); continue; }
-    if (skill && (wait -= 1 / 30) <= 0) { wait = skill.react; target = urgent(s, cur, target)?.id; if (!s.dark && s.cool <= 0 && pinch(s, 1.8) && helps(s)) flare(s); }
+/** 봇이 s를 끝까지, 또는 sec초 동안 다룬다. see는 생각할 때마다 판을 들여다보는 함수(시험용) */
+export function run(s, cur, target, skill, sec, seed, see) {
+  const rnd = random(seed), end = s.t + sec; let wait = 0, to = null, n = 0;
+  while (!s.over && s.t < end) {
+    if (s.phase === "dawn") { if (sec < 100) return s; choose(s, gift(s)); continue; }
+    if (skill && (wait -= 1 / 30) <= 0) { wait = skill.react; target = urgent(s, cur, target)?.id; see?.(s, cur, target); if (!s.dark && s.cool <= 0 && pinch(s, 1.8) && helps(s)) flare(s); }
     const b = s.ships.find((o) => o.id === target);
     if (b && skill) { if (n++ % 4 === 0 || !to) to = aim(s, b); const q = { ...to }; q.x += (rnd() - .5) * skill.err; q.y += (rnd() - .5) * skill.err; const d = dist(q, cur), m = Math.min(d, skill.speed / 30); if (d > .01) { cur.x += (q.x - cur.x) / d * m; cur.y += (q.y - cur.y) / d * m; } }
     s.light = { ...cur }; tick(s, 1 / 30);
   }
   return s;
 }
+export function play(seed, tall, skill, dark = false, see) { const s = Object.assign(create(seed, tall), { dark }); return run(s, { ...s.light }, null, skill, 900, seed ^ 0x5bd1e995, see); }
 export const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];

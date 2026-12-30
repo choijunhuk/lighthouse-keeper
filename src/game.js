@@ -1,6 +1,6 @@
 // 등대지기: 화면과 조작. 규칙은 rules.js, 바다는 sea.js, 배는 ships.js, 땅은 harbor.js에 있다
 import { kit, calm, touch, el } from "./kit.js";
-import { NIGHTS, LIVES, FUSE, SHIPS, LONG, create, tick, choose, reach, pace, course, flare, FLARE, flip, lesson, again } from "./rules.js";
+import { NIGHTS, LIVES, FUSE, SHIPS, LONG, create, tick, choose, reach, pace, course, flare, FLARE, EMBER, flip, lesson, again } from "./rules.js";
 import { THREE, load, makeStage, sparks, flashes } from "./stage3d.js";
 import { makeSea, swell, setSwell, LAMP, HASH } from "./sea.js";
 import { makeSky } from "./sky.js";
@@ -33,11 +33,18 @@ export async function start(root) {
   const DOTS = 420, trail = new THREE.InstancedMesh(new THREE.CircleGeometry(.105, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ depthWrite: false, fog: false }), DOTS), dotM = new THREE.Matrix4(), dotC = new THREE.Color(); trail.frustumCulled = false; trail.renderOrder = 4; trail.setColorAt(0, dotC); scene.add(trail); let dots = 0;
   const dot = (x, z, t, size, r, g, b) => { if (dots >= DOTS) return; trail.setMatrixAt(dots, dotM.makeScale(size, 1, size).setPosition(x, swell(x, z, t) + .07, z)); trail.setColorAt(dots++, dotC.setRGB(r, g, b)); };
   /** 배에서 멀어질수록 잘아지는 점선. 점은 가는 쪽으로 흐른다. 불빛 가운데를 지나면 그 뒤로는 맴돌 뿐이라 조금만 더 그린다 */
-  function route({ at, end }, t, warn) {
+  function route({ at, end }, t, warn, far = 6) {
     const flow = calm ? 0 : (t * 1.6) % 1; let run = -.62 + flow * .34, [px, py] = at[0], n = 0; const ends = { rock: [3, .35, .3], ghost: [3, .35, .3], home: [2.6, 1.9, .7] }[end];
-    let left = Infinity;
+    let left = far < 6 ? far : Infinity;
     for (const [x, y] of at) { if (Math.hypot(x - s.light.x, y - s.light.y) < .3) left = Math.min(left, 4); run += Math.hypot(x - px, y - py); px = x; py = y; if (run < .34) continue; run -= .34; if (left-- <= 0) break; const f = 1 - n++ * .34 / 6; if (f <= .05) break; const k = .45 + f * .55; warn ? dot(x, y, t, k, 1.7, .12, .1) : dot(x, y, t, k, 1.35, .62, .1); }
     if (ends && left === Infinity) { const [x, y] = at.at(-1); dot(x, y, t, 1.9 + (calm ? 0 : Math.sin(t * 7) * .3), ...ends); }
+  }
+
+  /** 잔광. 불빛이 떠난 배가 이어 도는 동안 고물에서 금빛 꼬리가 흐르고, 뱃전의 고리가 남은 시간만큼 줄어든다 */
+  function wake(b, t, dt, ember, way, warn) {
+    route(way, t, warn, 1 + Math.round(ember * 4)); const c = Math.cos(b.a), n = Math.sin(b.a), r = SHIPS[b.type].r, l = r * 2.1, R = r * 1.5 + .42, N = 22, left = Math.ceil(ember * N); glow.mark(b.x, .4, b.y, 1.3 + ember * 1.4, .55 * ember, .34 * ember, .11 * ember);
+    for (let i = 0; i < left; i++) { const a = b.a + Math.PI + (i - (left - 1) / 2) / N * Math.PI * 2; dot(b.x + Math.cos(a) * R, b.y + Math.sin(a) * R, t, .62, 1.6, .85, .22); }
+    for (let i = calm ? 0 : Math.random() < dt * 70 ? 1 : 0; i > 0; i--) { const e = (Math.random() - .5) * r, v = .9 + Math.random() * .7; glow.add({ x: b.x - c * l - n * e, y: .14 + swell(b.x, b.y, t), z: b.y - n * l + c * e, vx: -c * v, vy: .05, vz: -n * v, r: 2.2 * ember + .4, gr: 1.35 * ember + .2, b: .4 * ember, life: .6 + Math.random() * .6, size: .24, drag: 1.1 }); }
   }
 
   // ---------- 벼락과 비 ----------
@@ -159,14 +166,15 @@ export async function start(root) {
     uni.ships.value.forEach((v, i) => { const b = s.ships[i], g = b && boats.get(b.id); v.set(b?.x ?? 0, b?.y ?? 0, b?.a ?? 0, b ? Math.min(1.4, .35 + b.v * .9) : 0); if (g) uni.lamps.value[i].set(g.userData.tint.r, g.userData.tint.g, g.userData.tint.b, SHIPS[b.type].r * 3.9); else uni.lamps.value[i].set(0, 0, 0, 1); });
     for (const b of s.ships) {
       let g = boats.get(b.id); if (!g) { g = ships.take(b.type, b.color); boats.set(b.id, g); g.userData.was = b.a; if (begun && !s.lesson) { if (b.type === "ghost") { once("ghost", "<b>유령선</b>입니다. 항구에 들이지 말고 바위로 이끌거나 바다로 내보내세요."); snd.fx((v, q, to) => { v.tone(330, q, .1, 1.6, "sine", .6, to); v.tone(349, q + .1, .08, 1.6, "sine", .6, to); }); } else if (b.type === "cargo") once("cargo", "<b>화물선</b>은 천천히 돌지만 점수가 큽니다."); else if (b.type === "fast") once("fast", "<b>쾌속정</b>은 빨리 달리고 빨리 돕니다."); } }
-      const u = g.userData, turn = dt ? Math.atan2(Math.sin(b.a - u.was), Math.cos(b.a - u.was)) / dt : 0; u.was = b.a; ships.ride(g, b.x, b.y, b.a, t, dt, Math.max(-1.6, Math.min(1.6, turn)), mood.gust * .15); u.glow += ((b.lit || s.burst > 0 ? .95 : b.type === "ghost" ? .6 : .2) - u.glow) * Math.min(1, dt * 7); u.cm.emissiveIntensity = u.glow;
-      if (b.lit && !s.lesson && b.type !== "ghost") once("lit", `${COLOR[b.color]} 돛은 <b>${COLOR[b.color]} 항구</b>로 데려가세요.`);
+      const u = g.userData, turn = dt ? Math.atan2(Math.sin(b.a - u.was), Math.cos(b.a - u.was)) / dt : 0; u.was = b.a; ships.ride(g, b.x, b.y, b.a, t, dt, Math.max(-1.6, Math.min(1.6, turn)), mood.gust * .15); u.glow += ((b.lit || s.burst > 0 ? .95 : Math.max(b.type === "ghost" ? .6 : .2, .2 + (b.ember ?? 0) / EMBER.last * .6)) - u.glow) * Math.min(1, dt * 7); u.cm.emissiveIntensity = u.glow;
+      if (b.lit && !s.lesson && b.type !== "ghost") once("lit", `${COLOR[b.color]} 돛은 <b>${COLOR[b.color]} 항구</b>로 데려가세요.`); if (b.ember > EMBER.last * .5 && !b.lit && !s.lesson && s.ships.length > 1) once("ember", "불빛을 떼도 <b>금빛 꼬리</b>가 남아 있는 동안은 배가 이어 돕니다. 여러 척을 번갈아 비추세요.");
       const [vx, vy] = speed.get(b), r = SHIPS[b.type].r, way = ahead.get(b), spotAt = (w, q) => w.at[Math.min(w.at.length - 1, Math.round(q / w.dt) - 1)]; let warn = (way.end === "rock" && b.type !== "ghost" || way.end === "ghost") && way.at.length * way.dt < 3.2 ? way.at.length * way.dt : 0; for (let q = .2; q < Math.min(3.2, way.at.length * way.dt) && !warn; q += .25) { const [x, y] = spotAt(way, q); if (s.ships.some((o) => { if (o === b || o.lit && b.lit || s.burst > 0) return false; const w = ahead.get(o); if (w.at.length * w.dt < q) return false; const p = spotAt(w, q); return Math.hypot(p[0] - x, p[1] - y) < r + SHIPS[o.type].r; }) || s.bolts.some((z) => Math.abs(z.t - q) < .3 && Math.hypot(z.x - x, z.y - y) < 1.35)) warn = q; }
-      if (warn) { heat = Math.max(heat, 1 - warn / 4); pressed++; } const led = view === "play" && (b.lit || s.burst > 0); if (led) { route(way, t, warn); glow.mark(b.x, .5, b.y, 3, .34, .22, .08); } const m = u.line.material.uniforms, go = Math.hypot(vx, vy); m.c.value.setRGB(warn ? 6 : 1, warn ? .5 : 1.1, warn ? .7 : 1.3); m.a.value = view === "title" || led ? 0 : warn ? .95 : .3; m.n.value = go * 2.2; u.line.rotation.y = -(Math.atan2(vy, vx) - b.a); u.line.scale.set(go * 2.6, 1, warn ? 2.4 : 1.5); u.line.position.x = u.form.long * .56; lantern(g);
+      if (warn) { heat = Math.max(heat, 1 - warn / 4); pressed++; } const led = view === "play" && (b.lit || s.burst > 0); if (led) { route(way, t, warn); glow.mark(b.x, .5, b.y, 3, .34, .22, .08); } const ember = view === "play" && !led ? (b.ember ?? 0) / EMBER.last : 0; if (ember > .02) wake(b, t, dt, ember, way, warn);
+      const m = u.line.material.uniforms, go = Math.hypot(vx, vy); m.c.value.setRGB(warn ? 6 : 1, warn ? .5 : 1.1, warn ? .7 : 1.3); m.a.value = view === "title" || led || ember > .02 ? 0 : warn ? .95 : .3; m.n.value = go * 2.2; u.line.rotation.y = -(Math.atan2(vy, vx) - b.a); u.line.scale.set(go * 2.6, 1, warn ? 2.4 : 1.5); u.line.position.x = u.form.long * .56; lantern(g);
       if (Math.random() < dt * 10 * b.v) glow.add({ x: b.x + Math.cos(b.a) * r * 2, y: .12, z: b.y + Math.sin(b.a) * r * 2, vx: -Math.sin(b.a) * (Math.random() - .5) * 1.8, vy: .9, vz: Math.cos(b.a) * (Math.random() - .5) * 1.8, r: .4, gr: .55, b: .75, g: 4, life: .5, size: .08 }); if (b.type === "ghost" && Math.random() < dt * 14) glow.add({ x: b.x + (Math.random() - .5) * .8, y: .1 + Math.random() * .9, z: b.y + (Math.random() - .5) * .8, vx: 0, vy: .25, vz: 0, r: .25, gr: 1.4, b: .8, life: 1.3, size: .2, sway: .3, bright: .5 });
     }
     trail.count = dots; trail.instanceMatrix.needsUpdate = trail.instanceColor.needsUpdate = true;
-    if (pressed > 1 && s.cool <= 0 && !s.lesson) once("flare", `여럿이 위험하면 ${touch ? "<b>섬광</b> 단추를 누르세요" : "<b>스페이스</b>로 섬광을 터뜨리세요"}. 모든 배가 느려지고 불빛 쪽으로 돕니다.`);
+    if (pressed > 1 && s.cool <= 0 && !s.lesson) once("flare", `여럿이 위험하면 ${touch ? "<b>섬광</b> 단추를 누르세요" : "<b>스페이스</b>로 섬광을 터뜨리세요"}. 모든 배가 거의 멈춥니다. 그 사이에 한 척씩 비추세요.`);
     burstEl.style.setProperty("--full", 1 - s.cool / FLARE.wait); burstEl.classList.toggle("ready", s.cool <= 0); burstEl.setAttribute("aria-label", s.cool > 0 ? `섬광, ${Math.ceil(s.cool)}초 뒤` : "섬광 쓰기"); blast = Math.max(0, blast - dt / 1.5); uni.blast.value = calm ? blast * .4 : blast * blast; uni.road.value = s.tall ? .45 : 1;
     if (view === "play") snd.danger(heat * .7 + (s.lives === 1 ? .2 : 0) + s.night * .03);
     if (s.lesson && begun) { const b = s.ships[0], p = s.ports[0]; guide.visible = !!b; if (b) { b.lit ? guide.position.set(p.x, .2, p.y) : guide.position.set(b.x, .3, b.y); uni.ports.value[0].w = b.lit ? 1 : 0; if (b.lit && !s.seen) { s.seen = true; tip("배는 불빛을 따라옵니다. 불빛을 조금 앞에 두고 <b>붉은 항구까지 끌고 가세요.</b>"); } } }

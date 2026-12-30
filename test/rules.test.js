@@ -114,9 +114,19 @@ test("항로 예고는 바위와 항구에서 끝나고, 배를 움직이지 않
   const s = sea([ship(1, 5, 5, { v: 1 })], { rocks: [{ x: 7, y: 5, r: .5 }] }), c = R.course(s, s.ships[0]); assert.equal(c.end, "rock"); assert.equal(s.ships[0].x, 5); run(s, c.at.length * c.dt + .05, c.dt); assert.equal(s.lives, 2);
   const q = sea([]), p = q.ports[0]; for (const [more, end] of [[{}, "home"], [{ color: 1 }, "wrong"], [{ type: "ghost" }, "ghost"]]) assert.equal(R.course(q, ship(1, p.x + 2.4, p.y, { v: 1, a: Math.PI, ...more })).end, end);
 });
-test("섬광: 모든 배가 느려지고 불빛 쪽으로 돌며, 다시 찰 때까지 쓸 수 없다", () => {
-  const s = sea([ship(1, 5, 5, { v: 1 }), ship(2, -5, -5, { v: 1 })], { light: { x: 0, y: 0 } }); assert.ok(R.flare(s)); assert.ok(!R.flare(s)); run(s, 1); const [a, b] = s.ships;
-  assert.ok(a.a !== 0 && b.a > 0 && Math.hypot(a.x - 5, a.y - 5) < .5); run(s, R.FLARE.last); assert.equal(s.burst, 0); assert.ok(!R.flare(s)); s.ships = []; run(s, R.FLARE.wait); assert.ok(R.flare(s));
+test("섬광: 모든 배가 거의 멈추고 비춘 배만 돌며, 다시 찰 때까지 쓸 수 없다", () => {
+  const s = sea([ship(1, 5, 5, { v: 1 }), ship(2, -5, -5, { v: 1 })], { light: { x: 5, y: 6 } }); assert.ok(R.flare(s)); assert.ok(!R.flare(s)); run(s, 1); const [a, b] = s.ships;
+  assert.ok(a.a > 1 && b.a === 0 && Math.hypot(a.x - 5, a.y - 5) < .2 && Math.abs(b.x + 5 - R.FLARE.slow) < .02); run(s, R.FLARE.last); assert.equal(s.burst, 0); assert.ok(!R.flare(s)); s.ships = []; run(s, R.FLARE.wait); assert.ok(R.flare(s));
   const q = sea([ship(1, 5, 5), ship(2, 5.4, 5)]); R.flare(q); run(q, .5); assert.equal(q.lives, 3); assert.ok(q.ships[1].x - q.ships[0].x >= .62);
 });
 test("밤이 바뀌면 섬광이 다시 차 있다", () => { const s = sea([], { clock: 99, cool: 20 }); R.tick(s, .01); assert.ok(!R.flare(s)); R.choose(s, 0); assert.ok(R.flare(s)); });
+
+// ---------- 잔광 ----------
+test("잔광: 불빛이 떠나도 마지막으로 이끌던 쪽으로 이어 돌고, 2초 남짓이면 끝난다", () => {
+  const s = sea([ship(1, 5, 5, { type: "cargo", v: .1 })], { light: { x: 5.4, y: 6.2 } }); run(s, R.EMBER.fill + .05); const b = s.ships[0], a = b.a, to = b.to; s.light = { x: 99, y: 99 }; R.tick(s, 1 / 60); // 옮기는 순간
+  run(s, .5); assert.ok(!b.lit && b.a > a + .3); run(s, 2); assert.equal(b.ember, 0); assert.ok(Math.abs(b.a - to) < 1e-9); const end = b.a; run(s, 1); assert.equal(b.a, end);
+});
+test("잔광: 휙 지나간 불빛은 새겨지지 않고, 잠깐 비추면 잠깐만 남는다", () => {
+  const s = sea([ship(1, 5, 5)], { light: { x: 5, y: 1 } }); for (let i = 0; i < 30; i++) { s.light.y += .3; R.tick(s, 1 / 60); } assert.ok(!(s.ships[0].ember > 0));
+  const q = sea([ship(1, 5, 5)], { light: { x: 5, y: 6 } }); run(q, .1); assert.ok(q.ships[0].ember > .4 && q.ships[0].ember < 1);
+});
