@@ -106,7 +106,7 @@ export async function start(root) {
       const g = boats.get(e.id); if (g) { boats.delete(e.id); g.userData.line.visible = false; sinking.push({ g, t: 0 }); } const ghost = e.type === "ghost"; burst(e.x, .1, e.y, small ? 50 : 100, { v: 3.8, up: 1.8, p: { r: .5, gr: .66, b: .9, g: 7, size: .13, floor: 0 } }); burst(e.x, .4, e.y, 24, { v: 2.6, p: ghost ? { r: .4, gr: 2.4, b: 1.4, size: .14, life: 1.4 } : { r: 2.4, gr: .7, b: .2, g: 5, size: .09 } });
       if (ghost && e.why !== "ghost") { snd.fx((v, t, to) => { v.tone(420, t, .14, 1.1, "sine", .3, to); v.whoosh(t, .2, 1200, 200, .8, 1, to); }); return; }
       pop(e.x, e.y, SHOUT[e.why], true); cause = WHY[e.why]; hud(); if (!s.lesson) { lifeEl.classList.remove("lost"); void lifeEl.offsetWidth; lifeEl.classList.add("lost"); } jolt(.55); hurt = 1; slow = calm ? 0 : .35; flash.at(e.x, 1, e.y, 0xff6a3a, 40, .5); snd.fx((v, t, to) => { v.drum(46, t, 1, .6, to); v.whoosh(t, .8, 900, 160, .7, .6, to); v.tick(t, .4, 900, .16, to); v.tone(130, t + .05, .2, .8, "sawtooth", .5, to); });
-      if (s.lesson) { tip(e.why === "rock" ? "바위에 부딪혔습니다. 한 번 더 해 보세요." : "한 번 더 해 보세요."); later(1500, () => again(s)); }
+      if (s.lesson) { tip(e.why === "rock" ? "바위에 부딪혔습니다. <b>불빛을 배 조금 앞에</b> 두고 이끄세요." : "한 번 더 해 보세요. <b>불빛을 배 조금 앞에</b> 두세요."); later(1500, () => again(s)); }
     }
     if (e.t === "banish") { pop(e.x, e.y, `<i>유령선을 쫓았습니다</i>+${SHIPS.ghost.pay}`); k.record(s.score); }
     if (e.t === "buoy") { pop(e.x, e.y, "부표가 막았습니다"); burst(e.x, .2, e.y, 40, { v: 2.8, p: { r: 1.6, gr: 1.4, b: .5, g: 5, size: .11 } }); snd.fx((v, t, to) => { v.bell(330, t, .3, 1.4, to); v.drum(80, t, .5, .2, to); }); jolt(.25); }

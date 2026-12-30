@@ -111,6 +111,7 @@ function spawn(s) {
 export function tick(s, dt) {
   const log = [];
   if (s.over || s.phase !== "night" || dt <= 0) return log; // 멈춘 동안에는 밀어내기도 부딪히기도 없다
+  if (s.lesson) for (const b of s.ships) b.v = b.lit ? .5 : .16; // 연습 배는 안내를 읽는 동안 기다린다
   s.t += dt; s.clock += dt; const more = s.lesson || s.clock < LONG[s.night];
   if (more && !s.lesson && (s.next -= dt) <= 0) { spawn(s); s.next = Math.max(FLOW.floor, FLOW.first - wave(s) * FLOW.less) * (.8 + s.rnd() * .4); }
   const R = reach(s), was = s.was ?? s.light, still = dist(was.x, was.y, s.light.x, s.light.y) <= EMBER.still * dt; s.was = { x: s.light.x, y: s.light.y }; for (const b of s.ships) { b.age += dt; sail(s, b, dt, R, s.burst, still); } s.burst = Math.max(0, s.burst - dt); s.cool = Math.max(0, s.cool - dt);
@@ -179,5 +180,5 @@ export function lesson(seed, tall) {
 }
 export function again(s) {
   const at = s.tall ? { x: -3.4, y: -5.2, a: .5 } : { x: -6.4, y: 3.6, a: .1 };
-  s.rocks = s.rocks.filter((r) => r.isle || dist(r.x, r.y, s.ports[0].x, s.ports[0].y) > 9); s.ships = [{ id: s.id++, type: "sail", ...at, v: .5, color: 0, lit: false, age: 0 }]; s.next = 9e9;
+  s.rocks = s.rocks.filter((r) => r.isle || dist(r.x, r.y, s.ports[0].x, s.ports[0].y) > 9); s.ships = [{ id: s.id++, type: "sail", ...at, v: .16, color: 0, lit: false, age: 0 }]; s.next = 9e9;
 }
